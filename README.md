@@ -1,253 +1,310 @@
-# Desktopia
+<p align="center">
+  <img src="docs/images/desktopia-hero.svg" alt="Desktopia: clouds billowing around desktop icons, one icon gliding with its cloud, fading from day to night with fireflies" width="100%">
+</p>
 
-A private macOS build of an adaptive live wallpaper: the scenery (clouds, beaches, cities, forests and more) shapes itself around your desktop icons and widgets.
+<h1 align="center">Desktopia</h1>
 
-Desktopia is based on [Deskland](https://github.com/BLEZZ0102/Deskland) by BLEZZ0102 and contributors, and remains under the [GPL-3.0](LICENSE). It is renamed with a new icon because the Deskland name and icon are not licensed for modified versions (see [TRADEMARKS.md](TRADEMARKS.md)). The original author's paid Wallpaper-edition themes are not included; all extra themes here are original.
+<p align="center"><b>A living landscape that grows around your Mac's desktop icons.</b><br>
+Move a folder and the coastline reshapes. Drag a widget and the clouds drift after it. Lock your Mac and the scene waits for you exactly where you left it.</p>
 
-## macOS quick start
+<p align="center">
+  <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-1f6feb">
+  <img alt="Apple silicon and Intel" src="https://img.shields.io/badge/Apple%20silicon%20%2B%20Intel-universal-6e7781">
+  <img alt="29 themes" src="https://img.shields.io/badge/themes-29-2ea043">
+  <img alt="GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-8250df">
+  <img alt="No account, no AI, no tracking" src="https://img.shields.io/badge/no%20account%20%C2%B7%20no%20AI%20%C2%B7%20no%20tracking-bf8700">
+</p>
 
-```bash
-host-mac/build.sh                 # builds host-mac/build/Desktopia.app
-open host-mac/build/Desktopia.app
-host-mac/build.sh --universal --dmg   # shareable DMG for Apple silicon + Intel
-```
-
-Allow Desktopia in System Settings → Privacy & Security → Accessibility so the scene can follow your icons. See [host-mac/README.md](host-mac/README.md) for details.
-
----
-
-The original Deskland README follows.
-
-# Deskland Preview
-
-**Adaptive Windows wallpaper that makes your desktop icons part of the scenery.**
-
-Deskland turns the space around your icons into a living landscape. Move, add or remove an icon and the beach, meadow, clouds and shadows quietly reshape around it — in real time, without AI, an account or an API key.
-
-This is the **free, open-source Preview**, not a time-limited trial. It includes the complete **Beach** and **Meadow** themes, the Windows host, settings and sharing tools.
-
-**English** · [简体中文](#中文说明) · [Official website](https://deskland.app) · [Features](#features) · [Build from source](#build-from-source)
-
-![Meadow — included in Deskland Preview](docs/images/meadow.webp)
-
-![Beach — included in Deskland Preview](docs/images/beach.webp)
-
-![Maldives — locked-theme preview](docs/images/maldives.webp)
-
-Meadow and Beach are included in Preview. Maldives is shown as a locked-theme preview.
-
-## Included themes
-
-| Beach | Meadow |
-| --- | --- |
-| ![Beach theme](prototype/thumbs/beach.webp) | ![Meadow theme](prototype/thumbs/meadow.webp) |
-| Turquoise waves, kayaks, seabirds and coconut palms. | Drifting clouds and shadows, a boy flying a kite and a little black cat. |
-
-The theme browser also shows 11 locked themes as a preview of the full Wallpaper edition. **Only names, descriptions and thumbnails are included for those themes — not their page code, parameters or implementation.**
-
-## Features
-
-- **Adaptive scenery:** uses the real positions of desktop icons and transitions smoothly when they move.
-- **Two complete themes:** every setting for Beach and Meadow is included and saved between sessions.
-- **Made for the desktop:** tray controls, startup on sign-in and automatic pause when a window is maximized or full-screen.
-- **Private sharing:** image and animation exports use sample icons and color blocks, never a screenshot of your desktop or real file names.
-- **Independent installation:** Preview uses its own install directory, settings, startup entry and instance identity, so it can coexist with other Deskland builds.
-- **English and Simplified Chinese:** no sign-in, purchase restoration, update service or store API is included.
-
-## Requirements
-
-- Windows 10 or Windows 11, 64-bit.
-- Microsoft Edge WebView2 Runtime.
-- PowerShell and the .NET Framework C# compiler included with Windows; no .NET SDK installation is required.
-- An internet connection for the first build, which downloads the WebView2 development library.
-- Node.js only if you want to run the browser preview.
-
-Currently, Deskland renders on the **primary monitor** and targets 30 fps on integrated graphics.
-
-## Build from source
-
-Open PowerShell in the repository root:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File host\build.ps1
-host\bin\Deskland.exe
-```
-
-Keep `host/` and `prototype/` together. Build output is written to `host/bin/`.
-
-Run the program again or double-click its tray icon to open Settings. To exit and restore the original Windows wallpaper, use the tray menu or run:
-
-```powershell
-host\bin\Deskland.exe --exit
-```
-
-Preview settings and logs are stored separately in `%LOCALAPPDATA%\DesklandPreview`.
-
-## macOS
-
-A native macOS host lives in [`host-mac/`](host-mac/README.md). It uses the same theme pages and adapts to the menu bar, the Dock (any side, including auto-hide) and desktop widgets.
-
-```bash
-host-mac/build.sh
-open "host-mac/build/Deskland Preview.app"
-```
-
-Requires macOS 13+ and the Xcode command line tools. For exact icon tracking, allow Deskland Preview under System Settings → Privacy & Security → Accessibility.
-
-## Browser preview
-
-```powershell
-node prototype\serve.mjs
-```
-
-Open **http://localhost:5178/settings.html**. The browser uses sample icons; adaptation to real desktop icons requires the Windows host.
-
-## Windows installer
-
-Build the NSIS installer without installing global development tools:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
-```
-
-The first build downloads portable NSIS and Microsoft's WebView2 bootstrapper. Artifacts are written to `dist/` with SHA256 checksums and a matching source ZIP.
-
-The installer targets the current user's `Programs\Deskland Preview` directory and does not require administrator rights. If WebView2 is missing, its bootstrapper requires an internet connection. Uninstalling preserves user settings.
-
-[Download Deskland Preview for Windows](https://github.com/BLEZZ0102/Deskland/releases/latest). The installer is unsigned, so Windows SmartScreen may show a warning.
-
-## Project layout
-
-| Path | Contents |
-| --- | --- |
-| `host/` | Windows host, build scripts and application manifest |
-| `host-mac/` | macOS host (Swift/AppKit), build script and bundle metadata |
-| `prototype/flat.html` | Beach theme |
-| `prototype/meadow.html` | Meadow theme |
-| `prototype/settings.html` | Settings interface |
-| `prototype/themes.json` | Full free-theme definitions and locked-theme display metadata |
-| `prototype/share.js` | Privacy-preserving image and animation sharing |
-| `prototype/assets/` | Images used by the included themes |
-| `tools/` | Installer build tooling |
-
-## Known limitations
-
-- Only the primary monitor is supported.
-- Windows Spotlight or a wallpaper slideshow can briefly flash when Windows changes the background image.
-- Preview does not include account sign-in, entitlement restoration, automatic updates or the other themes' implementation.
-
-## Credits and license
-
-Source code and included theme assets are released under [GPL-3.0](LICENSE). Third-party dependencies are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-The Deskland name and icon are not licensed as trademarks; modified distributions should use their own name and icon. See [TRADEMARKS.md](TRADEMARKS.md).
-
-Issues and suggestions are welcome through GitHub Issues. This is an independent project, so immediate responses are not guaranteed.
+<p align="center">
+  <a href="#-the-29-worlds">Themes</a> ·
+  <a href="#-what-makes-it-feel-alive">Features</a> ·
+  <a href="#-how-it-works">How it works</a> ·
+  <a href="#-install">Install</a> ·
+  <a href="#-everyday-use">Everyday use</a> ·
+  <a href="#-faq">FAQ</a> ·
+  <a href="#-credits">Credits</a>
+</p>
 
 ---
 
-## 中文说明
+## ✨ What is Desktopia?
 
-[English](#deskland-preview) · **简体中文**
+Desktopia replaces the flat picture behind your icons with a small animated world. Every scene, whether a meadow, a lagoon, a neon grid or a frozen lake, knows **exactly where each desktop icon and widget is**. It builds its terrain around them: icons become islands, clearings, plazas or rocks in a zen garden, and the world reshapes smoothly the moment anything moves.
 
-**让桌面图标成为风景的一部分。**
+It runs entirely on your Mac. There's no account, no cloud service and no AI. The only network use is the optional local weather in Four Seasons and the update check against your own repository.
 
-Deskland 是一款 Windows 自适应动态壁纸。移动、添加或删除桌面图标时，海岸线、草地、云朵和阴影会实时围绕图标调整。全部在本地实时演算，不使用 AI，无需账号或 API Key。
+> Desktopia is a macOS-first fork of [Deskland](https://github.com/BLEZZ0102/Deskland) by BLEZZ0102. It keeps Deskland's two original themes and engine, adds a native Mac app and 27 new original themes, and is renamed because the Deskland name and icon are not licensed for modified versions.
 
-本仓库是**免费的开源体验版，不是限时试用版**，包含完整的沙滩和草地主题、Windows 宿主、设置界面与分享工具。
+---
 
-[官方网站](https://deskland.app) · [从源码运行](#build-from-source) · [许可](#credits-and-license)
+## 🌍 The 29 worlds
 
-### 包含的主题
+Every theme adapts to your real icon layout and your desktop widgets, supports a moonlit **Night mode** (On / Off / Auto by clock), and has its own settings in the Settings window. Click a thumbnail's theme in Settings to switch instantly.
 
-| 沙滩 | 草地 |
+<table>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/meadow.webp" alt="Meadow" width="260"><br><b>Meadow</b><br><sub>A pen-and-wash meadow where your icons hide in white clouds that cast dark green shadows</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/beach.webp" alt="Beach" width="260"><br><b>Beach</b><br><sub>The shoreline curves around your files as waves roll up the sand</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/lilypond.webp" alt="Lily Pond" width="260"><br><b>Lily Pond</b><br><sub>Your icons float on open water ringed by lily pads and pink water lilies, with koi weaving beneath</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/lagoon.webp" alt="Lagoon" width="260"><br><b>Lagoon</b><br><sub>Your icons become white-sand islets in turquoise shallows and dark reefs</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/lakeside.webp" alt="Lakeside" width="260"><br><b>Lakeside</b><br><sub>Icons rest on grassy banks</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/opensky.webp" alt="Open Sky" width="260"><br><b>Open Sky</b><br><sub>A cartoon blue sky where icons sit on cotton-candy clouds and striped hot-air balloons drift by</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/opensea.webp" alt="Open Sea" width="260"><br><b>Open Sea</b><br><sub>Deep blue sea from above: icons sit on scrubby sandbars ringed by surf while sailboats leave white wakes</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/woodland.webp" alt="Woodland" width="260"><br><b>Woodland</b><br><sub>A forest from above: icons sit in flowery clearings among round and spiky treetops that sway in the wind</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/blossom.webp" alt="Blossom Orchard" width="260"><br><b>Blossom Orchard</b><br><sub>Watercolour orchard on cream paper: translucent pink, peach and apricot canopies with inked branches and falling petals</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/inktown.webp" alt="Ink Town" width="260"><br><b>Ink Town</b><br><sub>A pen-drawn town on cream paper with rows of houses and a winding river</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/rooftops.webp" alt="Rooftops" width="260"><br><b>Rooftops</b><br><sub>A colourful old town from above with terracotta roofs, pastel walls and a canal</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/atlas.webp" alt="Atlas" width="260"><br><b>Atlas</b><br><sub>A hand-drawn continent on aged paper: icons form inland seas with rippled coasts, among mountains, forests, towns and dotted trails</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/seachart.webp" alt="Sea Chart" width="260"><br><b>Sea Chart</b><br><sub>An old sea chart: icons become islands with depth lines and rhumb lines, ships and a whale pass by, and lighthouses sweep at night</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/floatisles.webp" alt="Floating Isles" width="260"><br><b>Floating Isles</b><br><sub>Mossy floating rock islands in the mist under each icon cluster</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/aquarium.webp" alt="Aquarium" width="260"><br><b>Aquarium</b><br><sub>A bright reef tank: icons sit on coral rocks</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/deepsea.webp" alt="Deep Sea" width="260"><br><b>Deep Sea</b><br><sub>By day the sunlit zone: fish schools, a turtle, a manta and sharks hunting</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/cosmos.webp" alt="Cosmos" width="260"><br><b>Cosmos</b><br><sub>Deep space: icons rest on cratered asteroids beside a ringed planet</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/alienworld.webp" alt="Alien World" width="260"><br><b>Alien World</b><br><sub>A purple alien surface: icons on lavender plateaus among glowing mushrooms, crystals and pools</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/portalhop.webp" alt="Portal Hop" width="260"><br><b>Portal Hop</b><br><sub>A weird other-dimension sky: icons on floating islands while a beat-up saucer car hops between swirling green portals and one-eyed blobs bounce around</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/synthwave.webp" alt="Synthwave" width="260"><br><b>Synthwave</b><br><sub>A neon grid bent around your icons like gravity wells, light-cycles turning on the grid and pulses rippling out</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/lavafield.webp" alt="Lava Field" width="260"><br><b>Lava Field</b><br><sub>Icons rest on cooled basalt islands amid slow rivers of lava</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/rainwindow.webp" alt="Rain Window" width="260"><br><b>Rain Window</b><br><sub>A fogged rainy window onto a blurred city: each raindrop is a tiny lens showing the city upside down</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/frostlake.webp" alt="Frost Lake" width="260"><br><b>Frost Lake</b><br><sub>A frozen winter lake from above: icons on snowy islands, cracked black ice full of bubbles, skaters etching fading trails</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/autumnpond.webp" alt="Autumn Pond" width="260"><br><b>Autumn Pond</b><br><sub>Icons rest on mossy banks above a dark pond carrying drifting red and golden leaves that pile against the shore</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/circuitboard.webp" alt="Circuit Board" width="260"><br><b>Circuit Board</b><br><sub>A macro view of a circuit board: icon clusters become black chips with pins, copper traces run between them at 90° and 45°, data pulses race along and LEDs blink</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/zengarden.webp" alt="Zen Garden" width="260"><br><b>Zen Garden</b><br><sub>Icons become moss-covered rock islands in raked white gravel</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/dunes.webp" alt="Dunes" width="260"><br><b>Dunes</b><br><sub>Your icons become oases in a sea of sharp-crested dunes with palms, ponds and tents</sub></td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/metropolis.webp" alt="Metropolis" width="260"><br><b>Metropolis</b><br><sub>A modern city seen straight down from a drone: blocks, a river and traffic, with your icons resting in parks</sub></td>
+<td width="33%" align="center" valign="top"><img src="prototype/thumbs/seasons.webp" alt="Four Seasons Forest" width="260"><br><b>Four Seasons Forest</b><br><sub>A drone's-eye forest: your icons sit in clearings and trees fill everything else</sub></td>
+</tr>
+</table>
+
+<details>
+<summary><b>Theme highlights worth a closer look</b></summary>
+
+- **Meadow:** pen-and-wash clouds hug your icons and widgets, billow as whole soft volumes and occasionally bud off a small puff that drifts away. A boy flies his kite; at night he carries a lantern that glows brighter whenever a cloud shadow passes over him, and fireflies blink over the grass (with a density slider).
+- **Four Seasons Forest:** follows the calendar (tropical-aware), your city's real weather every 20 minutes, and the time of day, with dawn and dusk light and moonlight. There's also a Tour mode that cycles the seasons.
+- **Metropolis:** a drone's-eye city where icons sit on park plazas, traffic stops at lights, towers cast long shadows and the city lights up at night.
+- **Lava Field, Frost Lake, Zen Garden, Synthwave:** terrain that flows (lava rivers, cracking ice, raked gravel ripples, gravity-well grids) around icon clusters.
+- **Rain Window:** every raindrop on the glass is a tiny lens showing the city upside down.
+
+</details>
+
+---
+
+## 🌱 What makes it feel alive
+
+| | |
 | --- | --- |
-| ![沙滩主题](prototype/thumbs/beach.webp) | ![草地主题](prototype/thumbs/meadow.webp) |
-| 海浪、皮划艇、海鸟和椰子树。 | 漂浮的云与云影、放风筝的男孩和小黑猫。 |
+| **Icons are terrain** | Desktopia reads the exact frame of every desktop icon (icon plus label) through macOS Accessibility, and Finder as a fallback. The scene is rebuilt around them with smooth morphs, never a jump. |
+| **Widgets count too** | macOS desktop widgets shape the world like icons. Nearby widgets are treated as one group, so clouds frame them as a single unit, and the arrangement slowly changes every minute or so. |
+| **Lifting a widget doesn't freeze it** | macOS hides third-party desktop windows while you drag a widget. Desktopia moves the live scene into a special window that stays visible, so it keeps animating under your finger. |
+| **Menu bar and Dock aware** | Kayaks, swimmers, characters and layouts stay inside the usable area, whether the Dock is on the left, right or bottom, or auto-hidden. |
+| **One desktop, or all of them** | By default the scene lives on one desktop (Space) and your other desktops keep their own wallpapers. Switching between desktops slides cleanly. |
+| **Lock-screen hand-off** | The lock screen can only show a still picture, so Desktopia freezes on lock and makes that exact frame the lock-screen picture. When you unlock, it resumes from the same frame, so there's no jump in either direction. |
+| **Keeps moving behind windows** | Nothing freezes and jerks when you return to the desktop. A "Pause when covered (save battery)" option is there if you want it. |
+| **Every display** | Each monitor gets its own scene, with icons and widgets assigned to the right screen. |
+| **Night mode** | A soft moonlit grade with moon-facing rims on clouds, darker undersides, lanterns and fireflies. Auto mode follows your clock with gentle dusk and dawn. |
+| **Share without exposing anything** | "Share image" and "Share video" render the scene with sample icons and colour blocks instead of your real file names. Files are saved to `~/Pictures/Desktopia` and copied to the clipboard. |
+| **Updates itself** | Built from your own clone, Desktopia checks your repository every 6 hours (or from the menu), then pulls, rebuilds, replaces itself and relaunches. |
 
-主题列表还展示另外 11 个锁定主题，帮助了解壁纸版内容。**这些锁定主题只有名称、简介和缩略图，不包含页面源码、参数或其他实现。**
+---
 
-### 功能
+## 🔍 How it works
 
-- **图标自适应：**读取真实桌面图标的位置，在移动、添加或删除时平滑调整场景。
-- **两个完整主题：**沙滩和草地的全部参数均可调整并自动保存。
-- **适合常驻桌面：**托盘控制、开机自动启动，前台窗口最大化或全屏时自动暂停。
-- **隐私分享：**图片和动画使用示例图标与名字色块，不截取桌面窗口或真实文件名。
-- **独立安装：**安装目录、用户数据、启动项和运行实例标识均独立，可与其他 Deskland 版本共存。
-- **简体中文和英文：**不包含登录、购买恢复、自动更新或商店接口。
-
-### 系统要求
-
-- Windows 10 / Windows 11，64 位。
-- Microsoft Edge WebView2 Runtime。
-- 使用 Windows 自带的 .NET Framework C# 编译器，无需安装 .NET SDK。
-- 第一次构建需要联网下载 WebView2 开发库。
-- 仅浏览器预览需要 Node.js。
-
-目前只覆盖**主显示器**，以核显 30fps 为目标。
-
-### 从源码运行
-
-在仓库根目录打开 PowerShell：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File host\build.ps1
-host\bin\Deskland.exe
+```mermaid
+flowchart LR
+    subgraph macOS
+        F[Finder desktop icons<br/>Accessibility · AppleScript fallback]
+        W[Desktop widgets<br/>window bounds only]
+        S[Screens · menu bar · Dock<br/>Spaces · lock · sleep]
+        L[Lock screen &<br/>Mission Control picture]
+    end
+    subgraph App[Desktopia.app · Swift + AppKit]
+        P[Poller<br/>0.1-2 s adaptive, mouse-up bursts]
+        D[Per-display surfaces<br/>WKWebView]
+        M[Wallpaper match<br/>journaled, restorable]
+        U[Updater<br/>git pull → rebuild → relaunch]
+    end
+    subgraph Pages[Theme pages · WebGL2]
+        T[Terrain field<br/>from icon + widget rects]
+        R[Shaders · clouds · water · characters]
+    end
+    F --> P
+    W --> P
+    S --> D
+    P -- "icons {r, w} in pixels" --> D
+    D -- "window.chrome.webview shim" --> T --> R
+    D -- "still frame" --> M --> L
 ```
 
-请保持 `host/` 和 `prototype/` 的相对目录结构，编译结果位于 `host/bin/`。
+**Where the scene lives on screen.** macOS stacks desktop layers in this order:
 
-再次运行程序或双击托盘图标可打开设置。退出并恢复系统原壁纸，请使用托盘菜单或执行：
-
-```powershell
-host\bin\Deskland.exe --exit
+```mermaid
+flowchart TB
+    A["Your app windows"] --- B["Desktop widgets"]
+    B --- C["Finder desktop icons"]
+    C --- D["Desktopia lift window<br/>(used only while a widget is pressed)"]
+    D --- E["Desktopia scene<br/>(desktop level · slides with its Space)"]
+    E --- F["macOS wallpaper picture<br/>(kept in sync for lock screen & Mission Control)"]
 ```
 
-体验版的设置与日志独立保存在 `%LOCALAPPDATA%\DesklandPreview`。
+<details>
+<summary><b>The message protocol between the app and a theme page</b></summary>
 
-### 浏览器预览
+Theme pages are plain HTML/WebGL. They were written for Deskland's Windows WebView2 host, and Desktopia injects the same `window.chrome.webview` API before they load, so a page works on both platforms unchanged.
 
-```powershell
-node prototype\serve.mjs
+| Direction | Message | Meaning |
+| --- | --- | --- |
+| page → app | `ready` | Page loaded; send settings, icons and pause state |
+| app → page | `{t:"settings", v:{…}}` / `{t:"reset"}` | Theme parameters changed |
+| app → page | `{t:"icons", vis, r:[[l,t,r,b]…], w:[[…]]}` | Icon and widget rectangles in physical pixels |
+| app → page | `{t:"pause", v}` | Freeze or resume (animation clock stops, so resuming never jumps) |
+| app → page | `{t:"snapshot"}` / `{t:"record"}` | Render a privacy-safe share image or clip |
+| page → app | `snapshot\|…`, `record\|…`, `recprogress\|…`, `__log\|…` | Share results, progress, page errors to `host.log` |
+
+Pages read `?safe=top,right,bottom,left` (CSS px) for the menu bar and Dock. Without it they fall back to the Windows taskbar layout.
+
+</details>
+
+<details>
+<summary><b>The rendering, briefly</b></summary>
+
+- **Terrain:** icon and widget rects become a smooth signed-distance field on a coarse grid. Morphs blend between fields, and an interrupted morph restarts from what's actually on screen.
+- **Clouds (Meadow):** a smooth field body plus hundreds of puffs, lit as one soft "pillow" (sun-side rim, lavender underside, faint creases) instead of per-puff spheres. Bodies billow with a slow coherent warp that the puffs follow, so edges stay round.
+- **Budget:** about 30 fps on integrated graphics. Static work is cached, and the wallpaper-sync bookkeeping runs on a background queue so it never stalls a frame.
+
+</details>
+
+---
+
+## 📦 Install
+
+### From a DMG (easiest)
+
+1. Open `Desktopia-<version>.dmg` and drag **Desktopia** onto **Applications**.
+2. The first time, **right-click Desktopia → Open → Open**. It isn't signed with an Apple Developer ID yet, so macOS asks once.
+3. When asked, allow **Accessibility** (System Settings → Privacy & Security → Accessibility → Desktopia) so the scene can follow your icons.
+
+### From source
+
+You only need the Xcode command line tools (`xcode-select --install`).
+
+```bash
+git clone https://github.com/testinguseramrit/desktopia.git
+cd desktopia
+host-mac/build.sh                      # → host-mac/build/Desktopia.app
+ditto host-mac/build/Desktopia.app /Applications/Desktopia.app
+open /Applications/Desktopia.app
 ```
 
-打开 **http://localhost:5178/settings.html**。浏览器使用示例图标，真实桌面图标适配需要 Windows 宿主。
-
-### Windows 安装包
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
-```
-
-首次构建会下载便携版 NSIS 和微软 WebView2 引导程序，无需安装全局开发工具。产物位于 `dist/`，附 SHA256 校验文件和对应源码 ZIP。
-
-安装包安装到当前用户的 `Programs\Deskland Preview` 目录，无需管理员权限。缺少 WebView2 时需要联网安装；卸载保留用户设置。
-
-[下载 Deskland Preview Windows 安装包](https://github.com/BLEZZ0102/Deskland/releases/latest)。安装包未签名，Windows SmartScreen 可能显示提示。
-
-### 目录结构
-
-| 路径 | 用途 |
+| Build option | What it does |
 | --- | --- |
-| `host/` | Windows 宿主、构建脚本与清单 |
-| `prototype/flat.html` | 沙滩主题 |
-| `prototype/meadow.html` | 草地主题 |
-| `prototype/settings.html` | 设置界面 |
-| `prototype/themes.json` | 免费主题完整定义及锁定主题展示信息 |
-| `prototype/share.js` | 隐私保护的图片和动画分享 |
-| `prototype/assets/` | 随附主题图片素材 |
-| `tools/` | 安装包构建工具 |
+| `--dev` | Links the app's pages to `prototype/`, so edits to a theme show up with **Reload**, no rebuild |
+| `--universal` | Apple silicon + Intel in one binary |
+| `--dmg` | Writes a shareable `host-mac/build/Desktopia-<version>.dmg` + `.sha256` |
+| `DESKLAND_SIGN_IDENTITY=…` `DESKLAND_NOTARY_PROFILE=…` | Developer ID signing and Apple notarisation for public distribution |
 
-### 已知限制
+Builds made from a clone remember where they came from, which is what lets **Check for Updates…** work. DMG builds don't contain any local path.
 
-- 目前只支持主显示器。
-- 使用 Windows 聚焦或壁纸幻灯片时，系统换图可能造成短暂闪烁。
-- 体验版不包含账号登录、购买恢复、自动更新或其他主题实现。
+---
 
-### 许可与反馈
+## 🧭 Everyday use
 
-项目源码和随附主题素材按 [GPL-3.0](LICENSE) 发布，第三方依赖见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Click the **umbrella icon** in the menu bar, or press **⌃⌥H**.
 
-Deskland 名称与图标不作为商标授权授予；修改版应使用自己的名称和图标，详见 [TRADEMARKS.md](TRADEMARKS.md)。
+| Menu item | |
+| --- | --- |
+| **Settings…** | Pick a theme, tune it, toggle Night mode, share an image or clip |
+| **Pause animation** | Freeze the scene |
+| **Pause when covered (save battery)** | Pause behind full-screen windows, the lock screen and the screensaver. Off by default. |
+| **Reload** | Reload the theme pages |
+| **Use this desktop for Desktopia** / **Show on all desktops** | Choose which Space shows the scene |
+| **Match system wallpaper** | Keep the macOS wallpaper picture (lock screen, Mission Control) in sync with the scene. Your original wallpaper is restored when you quit. |
+| **Open at Login** | Start with your Mac |
+| **Check for Updates…** | Pull your repository's latest commits, rebuild and relaunch (source builds only) |
+| **Quit (restore wallpaper)** | Quit and put your original wallpaper back |
 
-欢迎通过 GitHub Issues 反馈问题和建议。个人项目，不保证即时回复。
+**Command line:** `/Applications/Desktopia.app/Contents/MacOS/Desktopia --exit` (also `--settings`, `--menu`, `--autostart`).
+
+---
+
+## 🔒 Privacy
+
+- **Icons:** only their positions and sizes are read (plus names, to keep track of icons hidden under a Finder window). No file contents are ever read.
+- **Widgets:** only their window positions; never what they show.
+- **Sharing:** images and clips use sample icons and colour blocks, never your real desktop.
+- **Network:** nothing is sent anywhere. Four Seasons can look up weather for a city you choose, and the updater talks only to your own git remote.
+
+---
+
+## ❓ FAQ
+
+<details><summary><b>Why do my widgets look dark navy instead of glassy?</b></summary>
+
+macOS draws widgets itself. With **System Settings → Appearance → Icon & widget style → Dark**, they're opaque. Choose **Clear** for see-through glass; Desktopia sits right under the widgets, so the live scene shows through.
+</details>
+
+<details><summary><b>Can the lock screen be animated?</b></summary>
+
+No. macOS only lets its own Aerial wallpapers move there. Desktopia does the next best thing: it freezes on lock, shows that exact frame as the lock-screen picture, and continues from it when you unlock.
+</details>
+
+<details><summary><b>Why does Mission Control show my windows on Desktop 1's thumbnail?</b></summary>
+
+Mission Control draws each desktop as its wallpaper picture plus the windows open on it. Desktopia keeps that picture up to date, but no app can remove windows from those thumbnails.
+</details>
+
+<details><summary><b>Why did it ask for access to my Downloads folder?</b></summary>
+
+Only the updater needs it, and only if your source clone lives in Downloads (macOS protects Downloads, Desktop and Documents). Keep the clone in something like `~/Developer` and the prompt never appears.
+</details>
+
+<details><summary><b>Does it drain the battery?</b></summary>
+
+Scenes target about 30 fps on integrated graphics and stop when the display sleeps. If you want more savings, turn on **Pause when covered (save battery)**.
+</details>
+
+<details><summary><b>Icon tracking stopped after I rebuilt the app.</b></summary>
+
+Turn Desktopia off and on in Accessibility, or run `tccutil reset Accessibility app.desktopia.mac` and allow it again.
+</details>
+
+---
+
+## 🗂 Project map
+
+| Path | What's inside |
+| --- | --- |
+| `host-mac/` | The macOS app (Swift/AppKit), build script, icon. See [host-mac/README.md](host-mac/README.md) for the technical guide |
+| `prototype/` | Every theme page, the Settings page (`settings.html`), shared engine (`scape-*.js`), `themes.json`, translations (`i18n/`) and thumbnails |
+| `docs/images/` | Artwork for this README |
+| `host/`, `tools/` | Deskland's original Windows host and installer tooling, kept from upstream (not renamed or maintained here) |
+
+**Browser preview** of any theme, with no app needed: `node prototype/serve.mjs`, then open `http://localhost:5178/settings.html`.
+
+---
+
+## 🙏 Credits
+
+- **[Deskland](https://github.com/BLEZZ0102/Deskland)** by BLEZZ0102 and contributors: the original idea, engine, the Meadow and Beach themes and the Windows host.
+- **Community Mac ports** whose ideas shaped the macOS host: Jeremy Day (wallpaper match and restore journal, interaction refresh, transition fixes), tmhoule (per-display surfaces), pythoninthegrass (signing and notarisation pipeline, single-instance lock, login-item detection) and willi (coverage grid, drag-time refresh).
+- The original author's paid Wallpaper-edition themes are **not** included; their entries are hidden. Every additional theme here is original work.
+
+## ⚖️ License
+
+[GPL-3.0](LICENSE), the same as Deskland. Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Deskland name and icon belong to their owner (see [TRADEMARKS.md](TRADEMARKS.md)), which is why this version is called Desktopia and has its own icon.

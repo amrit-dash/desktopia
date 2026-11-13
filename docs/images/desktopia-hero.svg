@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d">
+  <title id="t">Desktopia</title>
+  <desc id="d">An animated meadow seen from above. White clouds billow around desktop icons, one icon glides and its cloud follows, cloud shadows slide over the grass, and the scene fades from day to night with fireflies.</desc>
+  <defs>
+    <clipPath id="frame"><rect x="0" y="0" width="1200" height="520" rx="28"/></clipPath>
+    <radialGradient id="grass" cx="35%" cy="30%" r="85%">
+      <stop offset="0" stop-color="#b9d47c"/><stop offset="1" stop-color="#8fb45c"/>
+    </radialGradient>
+    <linearGradient id="nightTint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2740"/><stop offset="1" stop-color="#26324a"/>
+    </linearGradient>
+    <radialGradient id="cloudFill" cx="35%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".75" stop-color="#f2f5fb"/><stop offset="1" stop-color="#d9e0ef"/>
+    </radialGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>
+    <!-- one cloud: overlapping puffs with a gentle breathing motion -->
+    <g id="cloudA">
+      <circle cx="0" cy="0" r="58"><animate attributeName="r" values="58;63;58" dur="7s" repeatCount="indefinite"/></circle>
+      <circle cx="62" cy="-14" r="70"><animate attributeName="r" values="70;65;70" dur="9s" repeatCount="indefinite"/></circle>
+      <circle cx="132" cy="6" r="56"><animate attributeName="r" values="56;61;56" dur="8s" repeatCount="indefinite"/></circle>
+      <circle cx="70" cy="44" r="60"><animate attributeName="r" values="60;55;60" dur="10s" repeatCount="indefinite"/></circle>
+      <circle cx="-30" cy="38" r="40"><animate attributeName="r" values="40;45;40" dur="6s" repeatCount="indefinite"/></circle>
+      <circle cx="170" cy="44" r="38"><animate attributeName="r" values="38;42;38" dur="7.5s" repeatCount="indefinite"/></circle>
+    </g>
+    <g id="cloudSmall">
+      <circle cx="0" cy="0" r="26"/><circle cx="28" cy="-8" r="32"/><circle cx="58" cy="4" r="24"/><circle cx="26" cy="16" r="26"/>
+    </g>
+    <!-- a desktop icon: rounded tile + label bar -->
+    <g id="icon">
+      <path d="M-26 -24a5 5 0 0 1 5-5h14l5 6h23a5 5 0 0 1 5 5v27a5 5 0 0 1-5 5h-42a5 5 0 0 1-5-5z" fill="#4aa8e8"/>
+      <rect x="-26" y="-17" width="52" height="33" rx="5" fill="#7cc6f6"/>
+      <rect x="-26" y="-17" width="52" height="6" rx="3" fill="#a9dbfb"/>
+      <rect x="-24" y="24" width="48" height="8" rx="4" fill="#5d6f86" opacity=".55"/>
+    </g>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <!-- grass and pen strokes -->
+    <rect width="1200" height="520" fill="url(#grass)"/>
+    <g stroke="#55743a" stroke-width="2" stroke-linecap="round" opacity=".35">
+      <path d="M80 420h18M120 380h14M200 460h20M320 300h16M420 470h18M520 360h14M600 440h20M700 300h16M820 470h18M900 380h14M1000 450h20M1080 330h16M160 250h14M260 150h18M380 210h14M960 230h16M1110 470h14M50 140h16"/>
+      <path d="M90 426h12M210 466h14M610 446h14M1010 456h14M330 306h10M710 306h10M910 386h10"/>
+    </g>
+
+    <!-- cloud shadows (slide with the clouds, offset down-right) -->
+    <g fill="#4c6b32" opacity=".42" filter="url(#soft)">
+      <use href="#cloudA" transform="translate(268 238)"/>
+      <g><use href="#cloudA" transform="translate(805 300) scale(.9)"/>
+        <animateTransform attributeName="transform" type="translate" values="0 0;-140 30;0 0" dur="16s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/></g>
+      <g><use href="#cloudSmall" transform="translate(-120 135)"/>
+        <animateTransform attributeName="transform" type="translate" values="0 0;1500 0" dur="30s" repeatCount="indefinite"/></g>
+    </g>
+
+    <!-- resident cloud around the left icon group -->
+    <use href="#cloudA" fill="url(#cloudFill)" transform="translate(210 170)"/>
+    <!-- the gliding icon's cloud follows it -->
+    <g>
+      <use href="#cloudA" fill="url(#cloudFill)" transform="translate(760 230) scale(.9)"/>
+      <animateTransform attributeName="transform" type="translate" values="0 0;-140 30;0 0" dur="16s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>
+    </g>
+    <!-- a little sky cloud drifting across the meadow -->
+    <g fill="url(#cloudFill)"><use href="#cloudSmall" transform="translate(-160 95)"/>
+      <animateTransform attributeName="transform" type="translate" values="0 0;1500 0" dur="30s" repeatCount="indefinite"/></g>
+
+    <!-- desktop icons -->
+    <use href="#icon" transform="translate(220 160)"/>
+    <use href="#icon" transform="translate(300 160)"/>
+    <use href="#icon" transform="translate(220 250)"/>
+    <g><use href="#icon" transform="translate(830 255)"/>
+      <animateTransform attributeName="transform" type="translate" values="0 0;-140 30;0 0" dur="16s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/></g>
+
+    <!-- day → night: a moonlit wash fades in and out -->
+    <rect width="1200" height="520" fill="url(#nightTint)" opacity="0">
+      <animate attributeName="opacity" values="0;0;.62;.62;0" keyTimes="0;.42;.55;.88;1" dur="24s" repeatCount="indefinite"/>
+    </rect>
+    <!-- fireflies (only at night) -->
+    <g fill="#e6ff8a" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.45;.56;.86;1" dur="24s" repeatCount="indefinite"/>
+      <circle cx="520" cy="380" r="4"><animate attributeName="opacity" values="0;1;0" dur="2.6s" repeatCount="indefinite"/><animate attributeName="cy" values="380;360;380" dur="6s" repeatCount="indefinite"/></circle>
+      <circle cx="640" cy="120" r="4"><animate attributeName="opacity" values="1;0;1" dur="3.1s" repeatCount="indefinite"/><animate attributeName="cx" values="640;670;640" dur="7s" repeatCount="indefinite"/></circle>
+      <circle cx="1020" cy="400" r="4"><animate attributeName="opacity" values="0;1;0" dur="2.2s" repeatCount="indefinite"/></circle>
+      <circle cx="120" cy="420" r="4"><animate attributeName="opacity" values="1;0;1" dur="2.8s" repeatCount="indefinite"/><animate attributeName="cy" values="420;400;420" dur="5s" repeatCount="indefinite"/></circle>
+      <circle cx="430" cy="90" r="3.5"><animate attributeName="opacity" values="0;1;0" dur="3.4s" repeatCount="indefinite"/></circle>
+      <circle cx="1130" cy="150" r="3.5"><animate attributeName="opacity" values="1;0;1" dur="2.4s" repeatCount="indefinite"/></circle>
+    </g>
+    <!-- lantern glow by the wanderer -->
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.46;.57;.86;1" dur="24s" repeatCount="indefinite"/>
+      <circle cx="560" cy="430" r="34" fill="#ffc46a" opacity=".28" filter="url(#soft)"/>
+      <rect x="556" y="424" width="8" height="11" rx="2" fill="#ffd88c"/>
+    </g>
+
+    <!-- wordmark -->
+    <g font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif">
+      <text x="1150" y="470" text-anchor="end" font-size="64" font-weight="700" fill="#ffffff" opacity=".95" style="letter-spacing:-1px">Desktopia</text>
+      <text x="1150" y="500" text-anchor="end" font-size="20" fill="#ffffff" opacity=".85">a living landscape around your desktop</text>
+    </g>
+  </g>
+</svg>
