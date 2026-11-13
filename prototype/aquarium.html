@@ -26,12 +26,24 @@ vec3 waterCol(vec2 p) {
   c = mix(c, c * vec3(0.72, 0.86, 0.84), ss(back, back + 30.0, p.y) * 0.7);
   return c;
 }
+// 珊瑚的底色：偏灰的粉、橙、紫、橄榄黄、青绿，不用糖果色
 vec3 coral(float h) {
-  if (h < 0.2) return vec3(0.92, 0.46, 0.52);
-  if (h < 0.4) return vec3(0.96, 0.60, 0.34);
-  if (h < 0.6) return vec3(0.64, 0.42, 0.80);
-  if (h < 0.8) return vec3(0.88, 0.80, 0.40);
-  return vec3(0.36, 0.72, 0.66);
+  if (h < 0.2) return vec3(0.80, 0.46, 0.52);
+  if (h < 0.4) return vec3(0.84, 0.56, 0.34);
+  if (h < 0.6) return vec3(0.54, 0.40, 0.68);
+  if (h < 0.8) return vec3(0.74, 0.68, 0.36);
+  return vec3(0.34, 0.60, 0.52);
+}
+// 夜里珊瑚的荧光色：把自身颜色拉到最饱和
+vec3 fluor(vec3 c) {
+  float mx = max(max(c.r, c.g), c.b);
+  vec3 f = pow(c / max(mx, 0.01), vec3(2.6));
+  return min(vec3(f.r * 0.95, f.g * 1.1, f.b * 1.05), vec3(1.0));
+}
+// 缓存里 alpha=0.3 标记珊瑚/海葵，再要求有一定饱和度，避免礁石边缘的抗锯齿像素被误认
+float fluorM(vec4 s) {
+  float mx = max(max(s.r, s.g), s.b), mn = min(min(s.r, s.g), s.b);
+  return ss(0.12, 0.27, s.a) * ss(0.50, 0.36, s.a) * ss(0.18, 0.34, (mx - mn) / max(mx, 0.02));
 }
 // 海葵的位置：沙底上、离礁石不远的地方；只有 x 靠近当前像素时才返回 true
 const float GA = 150.0;
@@ -44,92 +56,166 @@ bool anemSpot(float c, vec2 p, out vec2 pos) {
   pos = vec2(x0, fy + 8.0);
   return field(vec2(x0, fy - 24.0)) > 40.0;
 }
+// 稀疏、大小不一的孔洞：每个格子最多一个，中心和半径随机，边缘用噪声扭一下；返回覆盖度
+float holeAt(vec2 p, float cs, float rmin, float rmax, float prob, float seed) {
+  vec2 c = floor(p / cs);
+  if (hash2(c + seed + 2.0) > prob) return 0.0;
+  vec2 cc = (c + 0.3 + 0.4 * vec2(hash2(c + seed), hash2(c + seed + 1.0))) * cs;
+  float h = hash2(c + seed + 3.0);
+  float r = rmin + (rmax - rmin) * h * h;
+  vec2 d = (p - cc) * vec2(1.0, 1.2);
+  float dist = length(d) + (N(p, 14.0).r - 0.5) * r * 0.5;
+  return ss(r + 1.0, r - 1.0, dist);
+}
+// 礁石受光：上方是水=朝上的面最亮，上方是岩=被遮住，下方是水=底面最暗
+float lightRock(vec2 p) {
+  float u1 = field(p - vec2(0.0, 9.0)), u2 = field(p - vec2(0.0, 24.0));
+  float d1 = field(p + vec2(0.0, 9.0));
+  float expo = ss(-8.0, 5.0, u1) * 0.65 + ss(-10.0, 8.0, u2) * 0.35;
+  return 0.45 + 0.95 * expo - 0.40 * ss(-3.0, 8.0, d1);
+}
 
 vec4 scene(vec2 p) {
   vec3 col = waterCol(p);
-  float s = field(p) + (N(p, 120.0).g - 0.5) * 16.0;
+  float s0 = field(p);
+  float s = s0 + (N(p, 120.0).g - 0.5) * 16.0;
   float fy = floorY(p.x);
-  float water = 1.0;
-  // 沙底
+  float water = 1.0;                                  // alpha：1 水，0 实体，0.3 珊瑚（夜里发荧光）
+  // 沙底：细沙 + 波纹 + 小卵石，礁石脚下加深
   if (p.y > fy) {
-    vec3 sand = vec3(0.93, 0.85, 0.66) * (1.0 + (N(p, 40.0).r - 0.5) * 0.12);
-    vec2 c = floor(p / 9.0), cp = (c + 0.5) * 9.0;
-    if (hash2(c) < 0.18) sand = mix(sand, mix(vec3(0.7, 0.66, 0.6), vec3(0.95, 0.9, 0.85), hash2(c + 1.0)), ss(3.5, 2.5, length(p - cp)));
+    vec3 sand = mix(vec3(0.78, 0.71, 0.57), vec3(0.88, 0.81, 0.66), N(p, 60.0).r);
+    sand *= 1.0 + (N(p, 5.0).g - 0.5) * 0.16;
+    sand *= 1.0 + 0.035 * sin((p.y - fy) * 0.5 + 5.0 * N(p, 50.0).r);
+    vec2 c = floor(p / 9.0);
+    vec2 cp = (c + 0.32 + 0.36 * vec2(hash2(c + 5.0), hash2(c + 6.0))) * 9.0;
+    if (hash2(c) < 0.22) {
+      float r = 1.0 + 1.2 * hash2(c + 2.0);
+      vec2 dd = p - cp;
+      vec3 pc = mix(vec3(0.46, 0.42, 0.38), vec3(0.82, 0.76, 0.68), hash2(c + 1.0));
+      float hl = ss(r * 0.8, 0.0, length(dd - vec2(-r * 0.3, -r * 0.35)));
+      sand *= 1.0 - 0.20 * ss(r + 1.8, r, length(dd - vec2(0.8, 1.4)));
+      sand = mix(sand, pc * (0.72 + 0.4 * hl), ss(r, r - 0.9, length(dd)));
+    }
     sand *= 1.0 - 0.15 * ss(fy + 4.0, fy, p.y);
+    sand *= 1.0 - 0.26 * ss(fy, fy + 50.0, p.y);
+    sand *= 1.0 - 0.45 * ss(40.0, 0.0, s0);
     col = sand; water = 0.0;
   }
-  // 礁石（图标在上面）
-  if (s < 0.0) {
-    vec3 rock = mix(vec3(0.42, 0.44, 0.48), vec3(0.58, 0.54, 0.50), N(p, 70.0).r);
-    rock *= 1.0 - 0.25 * ss(-12.0, 0.0, s) * ss(0.0, 1.0, (field(p + vec2(6.0, 8.0)) - field(p)) * 0.2);
-    rock *= 0.9 + 0.2 * N(p, 25.0).g;
-    col = rock; water = 0.0;
+  // 礁石：层状的多孔活礁岩，光从上面来
+  float rk = ss(0.8, -0.8, s);
+  if (rk > 0.0) {
+    float nA = N(p, 64.0).r, nB = N(p, 24.0).g, nC = N(p, 9.0).b;
+    float rn = nA * 0.62 + nB * 0.33 + nC * 0.05;
+    float strat = sin((p.y + 22.0 * N(p, 180.0).a + 10.0 * nA) * 0.22 + nB * 2.0);
+    vec3 rock = mix(vec3(0.44, 0.38, 0.33), vec3(0.72, 0.62, 0.52), ss(0.25, 0.75, rn));
+    rock *= 0.92 + 0.12 * strat;
+    rock = mix(rock, vec3(0.50, 0.42, 0.44), ss(0.55, 0.75, N(p, 40.0).a) * 0.4);
+    rock *= 0.98 + 0.04 * N(p, 6.0).g;                  // 表面细的颗粒感，保持光滑多孔
+    // 孔洞：稀疏、大小不一，主要在礁石内部
+    float inner = ss(-3.0, -12.0, s0);
+    float hA = holeAt(p, 96.0, 4.0, 22.0, 0.55, 11.0), hB = holeAt(p, 40.0, 2.0, 7.0, 0.35, 23.0);
+    float pit = max(hA, hB) * inner;
+    float hAu = holeAt(p - vec2(0.0, 2.5), 96.0, 4.0, 22.0, 0.55, 11.0), hBu = holeAt(p - vec2(0.0, 2.5), 40.0, 2.0, 7.0, 0.35, 23.0);
+    float lip = max(max(hAu, hBu) * inner - pit, 0.0);   // 洞口下缘受光
+    rock *= 1.0 - 0.55 * pit;
+    rock *= 1.0 + 0.30 * lip;
+    // 受光：顶面亮、底面暗，越深略暗，再加一点细凹凸
+    float lt = clamp((0.55 + 0.50 * lightRock(p)) * (1.10 - 0.35 * p.y / uRes.y), 0.30, 1.60);
+    lt *= 0.94 + 0.12 * nA;
+    // 珊瑚藻：灰紫、粉的斑块，朝光的面更多；底部一点褐绿的藻膜
+    float ca = ss(0.46, 0.58, N(p + vec2(31.0, 7.0), 90.0).a) * ss(0.30, 0.50, N(p, 18.0).r) * (1.0 - pit * 0.8);
+    vec3 cl = mix(vec3(0.62, 0.36, 0.58), vec3(0.80, 0.58, 0.68), N(p, 30.0).g);
+    rock = mix(rock, cl, ca * 0.85);
+    rock = mix(rock, vec3(0.30, 0.36, 0.22), ss(0.62, 0.80, N(p + vec2(9.0, 41.0), 70.0).g) * ss(fy - 120.0, fy, p.y) * 0.25);
+    rock = mix(rock, vec3(0.55, 0.50, 0.42), ss(fy - 26.0, fy, p.y) * 0.4);
+    rock *= lt;
+    col = mix(col, rock, rk);
+    water = mix(water, 0.0, rk);
   }
-  // 珊瑚：枝状、海扇、软珊瑚丛、脑珊瑚，沿礁石边长出来（格子 26px，形状最大约 24px，不会被格边切掉）
+  // 珊瑚：按簇长在礁石朝上/朝外的边缘（格子 26px，形状最大约 24px，不会被格边切掉）
   {
-    const float G = 26.0;
+    const float G = 44.0;
     vec2 c0 = floor(p / G);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       vec2 c = c0 + vec2(float(i), float(j));
-      if (hash2(c + 3.0) > 0.7) continue;
+      float h0 = hash2(c + 3.0);
+      if (h0 > 0.97) continue;
       vec2 cp = (c + 0.25 + 0.5 * vec2(hash2(c + 1.0), hash2(c + 2.0))) * G;
       vec2 q = p - cp;
-      if (dot(q, q) > 24.0 * 24.0) continue;
+      if (dot(q, q) > 36.0 * 36.0) continue;
+      float cls = ss(0.42, 0.62, N(cp, 160.0).r);       // 簇：簇里密，簇外稀
+      if (h0 > 0.10 + 0.87 * cls) continue;
       float sc = field(cp);
-      bool onFloor = abs(cp.y - floorY(cp.x)) < 8.0 && hash2(c + 9.0) < 0.35 && sc > 20.0;
-      if (!(sc > -14.0 && sc < 4.0) && !onFloor) continue;
-      float kind = hash2(c + 5.0);
-      float r = 5.5 + 4.5 * hash2(c + 4.0);
-      vec3 cc = coral(hash2(c + 6.0));
+      bool onFloor = abs(cp.y - floorY(cp.x)) < 8.0 && hash2(c + 9.0) < 0.2 && sc > 20.0;
+      if (!(sc > -12.0 && sc < 6.0) && !onFloor) continue;
+      if (!onFloor) {
+        vec2 gr = vec2(field(cp + vec2(5.0, 0.0)) - field(cp - vec2(5.0, 0.0)), field(cp + vec2(0.0, 5.0)) - field(cp - vec2(0.0, 5.0)));
+        if (gr.y > 2.0) continue;                       // 朝下的面不长
+        float tl = clamp(atan(gr.x, -gr.y), -1.1, 1.1);
+        q = rot(q, -tl * 0.8);                          // 顺着表面法线微微倾斜
+      }
+      float kf = fract(N(cp, 160.0).g * 4.0 + 0.45 * hash2(c + 5.0));
+      float r = 7.0 + 5.0 * hash2(c + 4.0);
+      vec3 cc = coral(fract(N(cp, 160.0).b * 3.0 + 0.3 * hash2(c + 6.0)));
       float al = 0.0;
-      if (kind < 0.35) {                       // 枝状珊瑚：主枝 + 分叉
-        float br = length(q - vec2(0.0, -1.0)) - 3.0;
+      if (kf < 0.30) {                         // 枝状珊瑚：主枝 + 分叉
+        float br = length(q - vec2(0.0, -1.0)) - (1.5 + 0.2 * r);
         for (int k = 0; k < 3; k++) {
           float ang = -1.5708 + (float(k) - 1.0) * 0.6 + (hash2(c + float(k) + 11.0) - 0.5) * 0.3;
           vec2 dir = vec2(cos(ang), sin(ang));
           float ln = r * (1.5 + 0.7 * hash2(c + float(k) + 14.0));
-          br = min(br, segD(q, vec2(0.0), dir * ln) - 1.9);
+          br = min(br, segD(q, vec2(0.0), dir * ln) - (0.9 + 0.12 * r));
           vec2 f = dir * ln * 0.55;
           for (int m = 0; m < 2; m++) {
             float a2 = ang + (m == 0 ? -0.65 : 0.65);
-            br = min(br, segD(q, f, f + vec2(cos(a2), sin(a2)) * ln * 0.55) - 1.4);
+            br = min(br, segD(q, f, f + vec2(cos(a2), sin(a2)) * ln * 0.55) - (0.7 + 0.10 * r));
           }
         }
         al = ss(1.0, -1.0, br);
-        cc *= 0.78 + 0.45 * ss(r, -2.2 * r, q.y);
-      } else if (kind < 0.55) {                // 海扇：细柄 + 网状扇面
+        cc *= 0.70 + 0.50 * ss(r, -2.2 * r, q.y);
+        cc = mix(cc, cc * 0.5 + 0.5, 0.35 * ss(-1.2 * r, -2.0 * r, q.y));   // 淡色的枝尖
+      } else if (kf < 0.42) {                  // 海扇：细柄 + 网状扇面
         vec2 fc = q - vec2(0.0, -0.6 * r);
         float rad = length(fc);
         float ang = atan(fc.x, -fc.y);
         float edge = r * 1.9 * (0.8 + 0.2 * cos(ang * 5.0 + hash2(c + 20.0) * 6.0));
         float dF = max(rad - edge, (abs(ang) - 1.15) * max(rad, 4.0));
-        float dS = segD(q, vec2(0.0), vec2(0.0, -0.7 * r)) - 1.4;
+        float dS = segD(q, vec2(0.0), vec2(0.0, -0.7 * r)) - (0.7 + 0.09 * r);
         float vein = ss(0.0, 0.16, abs(fract(ang * 5.5) - 0.5));
-        float ring = ss(0.0, 0.2, abs(fract(rad / 3.5) - 0.5));
+        float ring = ss(0.0, 0.2, abs(fract(rad / (0.3 * r + 1.0)) - 0.5));
         float mesh = 1.0 - min(vein, ring);
         al = max(ss(1.0, -1.0, dF) * (0.30 + 0.70 * mesh), ss(1.0, -1.0, dS));
-        cc = mix(cc, vec3(0.85, 0.30, 0.45), 0.5) * (0.85 + 0.3 * ss(r * 2.0, 0.0, rad));
-      } else if (kind < 0.78) {                // 软珊瑚/珊瑚虫丛：一簇细茎，顶上是小花盘
+        cc = mix(cc, vec3(0.74, 0.34, 0.46), 0.5) * (0.85 + 0.3 * ss(r * 2.0, 0.0, rad));
+      } else if (kf < 0.62) {                  // 软珊瑚/珊瑚虫丛：一簇细茎，顶上是小花盘
         float pd = 1e3;
         for (int k = 0; k < 5; k++) {
           float fk = float(k);
           vec2 bp = vec2((fk - 2.0) * r * 0.45 + (hash2(c + fk + 30.0) - 0.5) * 3.0, 0.0);
           float hh = r * (0.5 + 0.7 * hash2(c + fk + 33.0));
-          pd = min(pd, segD(q, bp, bp + vec2(0.0, -hh)) - 1.2);
-          pd = min(pd, length(q - bp - vec2(0.0, -hh)) - 2.8);
+          pd = min(pd, segD(q, bp, bp + vec2(0.0, -hh)) - (0.6 + 0.08 * r));
+          pd = min(pd, length(q - bp - vec2(0.0, -hh)) - (1.4 + 0.15 * r));
         }
         al = ss(1.0, -1.0, pd);
-        cc = mix(cc, vec3(0.95, 0.9, 0.85), 0.3 * ss(-r * 0.3, -r * 1.2, q.y));
+        cc = mix(cc, vec3(0.90, 0.86, 0.80), 0.28 * ss(-r * 0.3, -r * 1.2, q.y));
+        cc *= 0.78 + 0.30 * ss(0.0, -r, q.y);
+      } else if (kf < 0.80) {                  // 桌形/板状珊瑚：细柄 + 平展的盘
+        vec2 pcn = q - vec2(0.0, -0.6 * r);
+        float dP = (length(pcn / vec2(2.0 * r, 0.4 * r)) - 1.0) * 0.4 * r;
+        float dT = segD(q, vec2(0.0), vec2(0.0, -0.55 * r)) - (0.8 + 0.1 * r);
+        al = max(ss(1.0, -1.0, dP), ss(1.0, -1.0, dT));
+        float rim = ss(-0.1 * r, 0.1 * r, dP);
+        cc *= 0.80 + 0.35 * ss(0.3 * r, -0.3 * r, pcn.y);
+        cc = mix(cc, cc * 0.5 + 0.5, 0.3 * rim);
       } else {                                 // 脑珊瑚：圆顶 + 弯曲的沟纹
         float dm = max(length(q * vec2(1.0, 1.25)) - r * 1.2, q.y - 1.5);
         al = ss(1.0, -1.0, dm);
         float ridge = ss(0.10, 0.0, abs(N(p, 8.0).g - 0.5));
         cc *= 1.0 - 0.28 * ridge;
-        cc *= 0.72 + 0.45 * ss(r, -r, q.y);
+        cc *= 0.66 + 0.50 * ss(r, -r, q.y);
       }
       if (al > 0.001) {
         col = mix(col, cc, al);
-        water = min(water, 1.0 - al);
+        water = mix(water, 0.3, al);
       }
     }
   }
@@ -141,13 +227,13 @@ vec4 scene(vec2 p) {
       vec2 ap;
       if (!anemSpot(c, p, ap)) continue;
       vec2 q = p - ap;
-      vec3 ac = mix(vec3(0.88, 0.42, 0.55), vec3(0.95, 0.70, 0.30), hash2(vec2(c, 33.0)));
+      vec3 ac = mix(vec3(0.80, 0.42, 0.52), vec3(0.86, 0.64, 0.32), hash2(vec2(c, 33.0)));
       vec2 bq = abs(q - vec2(0.0, -5.0)) - vec2(7.0, 5.0);
       float d = length(max(bq, 0.0)) + min(max(bq.x, bq.y), 0.0) - 2.0;
       float al = ss(1.0, -1.0, d);
       vec3 cc = ac * (0.55 + 0.45 * ss(-8.0, 8.0, q.x)) * (0.88 + 0.12 * sin(q.y * 1.7));
       col = mix(col, cc, al);
-      water = min(water, 1.0 - al);
+      water = mix(water, 0.3, al);
     }
   }
   col *= 1.0 + grain(p) * 0.025;
@@ -179,7 +265,7 @@ vec4 finPaint(vec3 g, vec3 cF, vec3 cE, float nR, float edgeA) {
   float ray = ss(0.14, 0.0, abs(fract(g.y * nR) - 0.5));
   vec3 c = cF * (0.82 + 0.3 * ray);
   c = mix(c, cE, edgeA * ss(0.78, 1.0, g.z));
-  float a = cov * (0.55 + 0.25 * ray) * (1.0 - 0.3 * ss(0.4, 1.0, g.z));
+  float a = cov * (0.40 + 0.25 * ray) * (1.0 - 0.45 * ss(0.4, 1.0, g.z));
   return vec4(c, a);
 }
 // 尾鳍：s 为尾柄后方的距离；TF>0 分叉，<0 圆尾；返回 (距离, 扇形鳍条坐标, 沿尾长位置)
@@ -247,7 +333,7 @@ vec3 reef(vec2 p, vec3 col, vec4 ob, float idx, float type, float vis, inout flo
     PL = 9.0; pu = 0.38; pv = 0.2; eu = 0.58; ev = -0.28; er = 4.4; sS = 0.0; nR = 5.0;
     cT = vec3(0.80, 0.64, 0.32); cB = vec3(0.98, 0.93, 0.78);
     cF = vec3(0.90, 0.78, 0.50); cE = cF; cTail = cF; iris = vec3(0.95, 0.75, 0.20);
-  } else {
+  } else if (type < 7.5) {
     L = 14.0; H = 4.8; pa = 0.55; pb = 0.8; kb = 0.9;
     TL = 6.5; TH = 5.0; TF = 0.5;
     dU0 = 0.2; dU1 = -0.3; dH = 3.2; dA = 0.6; dB = 0.8;
@@ -255,7 +341,18 @@ vec3 reef(vec2 p, vec3 col, vec4 ob, float idx, float type, float vis, inout flo
     PL = 5.0; pu = 0.4; pv = 0.3; eu = 0.72; ev = -0.15; er = 2.3; sS = 0.0; nR = 4.0;
     cT = vec3(0.05, 0.08, 0.15); cB = vec3(0.20, 0.30, 0.42);
     cF = vec3(0.10, 0.14, 0.24); cE = cF; cTail = cF; iris = vec3(0.5, 0.8, 0.9);
+  } else {                                             // 8 松球鱼/大眼鱼：夜行的红色大眼鱼
+    L = 20.0; H = 9.5; pa = 0.55; pb = 0.8; kb = 0.9;
+    TL = 9.0; TH = 8.0; TF = 0.4;
+    dU0 = 0.55; dU1 = -0.7; dH = 9.0; dA = 0.5; dB = 0.7; dS = 0.15;
+    aU0 = 0.05; aU1 = -0.6; aH = 5.5; aA = 0.6; aB = 0.8; aS = 0.1;
+    PL = 7.0; pu = 0.42; pv = 0.3; eu = 0.74; ev = -0.15; er = 4.0; sS = 3.6; nR = 7.0;
+    cT = vec3(0.55, 0.07, 0.08); cB = vec3(0.95, 0.62, 0.55);
+    cF = vec3(0.75, 0.10, 0.10); cE = vec3(0.25, 0.03, 0.04); cTail = cF; iris = vec3(0.9, 0.85, 0.7); edgeA = 0.6;
   }
+  // 夜里（水族箱只开蓝色的灯）：日行的鱼整体偏冷偏暗，夜行的只轻微偏蓝
+  vec3 NT = mix(vec3(1.0), type < 5.5 ? vec3(0.24, 0.34, 0.62) : vec3(0.60, 0.72, 1.0), uNight);
+  cF *= NT; cE *= NT; cTail *= NT; iris *= NT;
   vec2 d0 = p - ob.xy;
   float Rr = L + TL + max(dH, aH) + 14.0;
   if (dot(d0, d0) > Rr * Rr) return col;
@@ -281,7 +378,7 @@ vec3 reef(vec2 p, vec3 col, vec4 ob, float idx, float type, float vis, inout flo
       float ray = ss(0.14, 0.0, abs(fract(tg.y * 5.0) - 0.5));
       vec3 c = cTail * (0.82 + 0.3 * ray);
       c = mix(c, cE, edgeA * ss(0.85, 1.0, tg.z));
-      float a = cov * (0.55 + 0.25 * ray) * (1.0 - 0.4 * ss(0.5, 1.0, tg.z));
+      float a = cov * (0.38 + 0.25 * ray) * (1.0 - 0.5 * ss(0.5, 1.0, tg.z));
       res = mix(res, c, a * vis);
     }
   }
@@ -333,7 +430,7 @@ vec3 reef(vec2 p, vec3 col, vec4 ob, float idx, float type, float vis, inout flo
       vec2 off = vec2(hash2(gi + 1.0), hash2(gi + 2.0)) - 0.5;
       float spt = ss(0.30, 0.18, length(gf - off * 0.5)) * step(hash2(gi + 3.0), 0.55) * ss(0.35, -0.2, v);
       alb = mix(alb, vec3(0.30, 0.22, 0.12), spt * 0.8);
-    } else {                                           // 灯笼鱼：腹侧一排发光点
+    } else if (type < 7.5) {                           // 灯笼鱼：腹侧一排发光点
       float g = 0.0;
       for (int k = 0; k < 6; k++) {
         vec2 dp = q - vec2((0.55 - float(k) * 0.2) * L, 0.55 * H);
@@ -341,12 +438,18 @@ vec3 reef(vec2 p, vec3 col, vec4 ob, float idx, float type, float vis, inout flo
       }
       emis = min(g, 1.0); emC = vec3(0.3, 0.85, 1.0);
       glow += g * 0.2 * vis;
+    } else {                                           // 大眼鱼：身侧两道浅色横纹
+      float stp = ss(0.12, 0.04, abs(v - 0.12)) + ss(0.12, 0.04, abs(v + 0.40));
+      alb = mix(alb, vec3(0.97, 0.78, 0.72), 0.45 * stp * ss(-0.85, -0.6, uu) * ss(0.6, 0.35, uu));
     }
     // 圆柱体的明暗：光从上前方来，背亮肚暗，腹下带一点水底的反光
     float nz = sqrt(max(1.0 - v * v, 0.0));
     float lam = clamp(-0.5 * v + 0.85 * nz, 0.0, 1.0);
     vec3 lit = alb * (0.50 + 0.62 * lam);
+    lit *= 1.0 - 0.16 * ss(-0.1, -1.0, v);              // 背更深（反荫蔽），肚子更浅
     lit += vec3(0.04, 0.09, 0.12) * ss(0.3, 1.0, v);
+    lit = mix(lit, col, 0.06 + 0.20 * ss(0.3, 1.0, ob.y / uRes.y));   // 越深越被水色吞掉
+    lit *= NT;
     // 鳞片：错位排列，格角处略暗
     if (sS > 0.0) {
       vec2 g2 = q / sS;
@@ -357,8 +460,10 @@ vec3 reef(vec2 p, vec3 col, vec4 ob, float idx, float type, float vis, inout flo
     // 高光带 + 虹彩
     float sx = (v + 0.5) / 0.16;
     float spec = exp(-sx * sx) * ss(-0.9, 0.2, uu) * ss(1.0, 0.6, uu);
-    lit += vec3(1.0, 0.97, 0.9) * spec * 0.30;
-    lit += (0.5 + 0.5 * cos(6.2832 * (uu * 0.7 + v * 0.3 + uTime * 0.05 + vec3(0.0, 0.33, 0.67)))) * iriA * nz;
+    lit += vec3(1.0, 0.97, 0.9) * spec * 0.30 * (1.0 - 0.6 * uNight);
+    vec2 gg = vec2((q.x - 0.30 * L) / (L * 0.15), (q.y + 0.52 * hs) / max(hs * 0.16, 0.8));
+    lit += vec3(1.0, 0.98, 0.92) * exp(-dot(gg, gg)) * 0.40 * (1.0 - 0.7 * uNight);   // 背上一点亮光
+    lit += (0.5 + 0.5 * cos(6.2832 * (uu * 0.7 + v * 0.3 + uTime * 0.05 + vec3(0.0, 0.33, 0.67)))) * iriA * nz * NT;
     lit += emC * emis;
     // 轮廓：边缘稍暗，形体更清楚
     lit = mix(lit, lit * 0.55, ss(-1.8, 0.0, db));
@@ -417,7 +522,7 @@ vec3 shadowOf(vec2 p, vec3 col, vec4 ob) {
 }
 vec3 fish(vec2 p, vec3 col, vec4 ob, float idx, inout float glow) {
   float type = floor(ob.w), vis = fract(ob.w) / 0.99;
-  if (type < 4.5 || (type > 5.5 && type < 6.5)) return reef(p, col, ob, idx, type, vis, glow);
+  if (type < 4.5 || type > 7.5 || (type > 5.5 && type < 6.5)) return reef(p, col, ob, idx, type, vis, glow);
   vec2 d0 = p - ob.xy;
   if (dot(d0, d0) > 70.0 * 70.0) return col;
   if (type < 5.5) {                                  // 发光水母
@@ -450,10 +555,12 @@ vec3 fish(vec2 p, vec3 col, vec4 ob, float idx, inout float glow) {
 vec3 live(vec2 p, vec4 b) {
   vec3 col = b.rgb;
   float water = b.a;
+  float wm = ss(0.45, 0.75, b.a);                         // 水体蒙版（珊瑚 alpha=0.3 不算水）
   float n = uNight;
-  // 光束和水面的波光（关灯后没有）
+  vec3 fluo = vec3(0.0);                                  // 海葵触手的荧光，夜里叠加
+  // 日光的光束（夜里换成淡淡的月光束，在后面加）
   float ray = ss(0.55, 0.8, N(vec2(p.x + p.y * 0.35 + uTime * 6.0, 0.0), 420.0).r) * (1.0 - ss(0.0, 0.9, p.y / uRes.y));
-  col += vec3(0.9, 1.0, 1.0) * ray * 0.12 * water * (1.0 - n);
+  col += vec3(0.9, 1.0, 1.0) * ray * 0.12 * wm * (1.0 - n);
   // 海带：从沙底长上来，随水轻摇
   if (KELP > 0.0) {
     float G = 70.0;
@@ -498,7 +605,7 @@ vec3 live(vec2 p, vec4 b) {
       if (!anemSpot(c, p, ap)) continue;
       vec2 q = p - ap;
       if (q.y > 4.0 || q.y < -56.0) continue;
-      vec3 ac = mix(vec3(0.95, 0.45, 0.62), vec3(0.98, 0.72, 0.32), hash2(vec2(c, 33.0)));
+      vec3 ac = mix(vec3(0.80, 0.42, 0.52), vec3(0.86, 0.64, 0.32), hash2(vec2(c, 33.0)));
       float dm = 1e3;
       for (int j = 0; j < 13; j++) {
         float fj = float(j) / 12.0;
@@ -513,40 +620,62 @@ vec3 live(vec2 p, vec4 b) {
         dm = min(dm, length(q - tp) - 1.9);
       }
       vec3 tc = ac * (0.7 + 0.5 * ss(-2.0, -40.0, q.y));
-      col = mix(col, tc, ss(0.8, -0.8, dm) * 0.95);
+      float tm = ss(0.8, -0.8, dm) * 0.95;
+      col = mix(col, tc, tm);
+      fluo += fluor(tc) * tm * (0.4 + 0.6 * ss(-14.0, -40.0, q.y));
     }
   }
-  // 沙底上的水光（焦散）
-  if (water < 0.5 && p.y > floorY(p.x) - 1.0) {
-    float c1 = N(p + vec2(uTime * 7.0, uTime * 4.0), 38.0).r;
-    float c2 = N(p - vec2(uTime * 5.0, -uTime * 6.0), 26.0).g;
-    float cr = 1.0 - clamp(abs(c1 - c2) * 6.0, 0.0, 1.0);
-    col += vec3(1.0, 0.96, 0.75) * cr * cr * 0.13 * (1.0 - n);
+  // 水光（焦散）：落在沙、礁石和珊瑚上；夜里换成慢一点的月光
+  float cr = 0.0;
+  bool ground = water < 0.5;
+  if (ground) {
+    float ts = mix(1.0, 0.45, n);
+    float c1 = N(p + vec2(uTime * 7.0, uTime * 4.0) * ts, 120.0).r;
+    float c2 = N(p - vec2(uTime * 5.0, -uTime * 6.0) * ts, 85.0).g;
+    cr = 1.0 - clamp(abs(c1 - c2) * 9.0, 0.0, 1.0);
+    cr *= cr;
+    float lm = dot(col, vec3(0.3, 0.59, 0.11));
+    col += vec3(1.0, 0.96, 0.78) * cr * 0.15 * (1.0 - 0.5 * p.y / uRes.y) * (0.45 + 1.4 * lm) * (1.0 - n);
+  }
+  // 关灯：蓝色的海水灯（actinic）+ 月光水纹 + 发荧光的珊瑚
+  if (n > 0.01) {
+    float lum = dot(col, vec3(0.3, 0.59, 0.11));
+    vec3 dark = mix(vec3(lum), col, 0.35) * vec3(0.20, 0.30, 0.58);
+    dark += vec3(0.01, 0.035, 0.11) * (1.0 - 0.6 * p.y / uRes.y) * wm;
+    dark += vec3(0.03, 0.05, 0.10) * (1.0 - wm);           // 礁石和沙夜里是蓝灰色，不会全黑
+    col = mix(col, dark, n);
+    col += vec3(0.30, 0.42, 0.75) * ray * 0.10 * wm * n;
+    if (ground) col += vec3(0.30, 0.50, 0.95) * cr * 0.13 * (1.0 - 0.5 * p.y / uRes.y) * n;
+    float pulse = 0.82 + 0.18 * sin(uTime * 0.9 + p.x * 0.03);
+    vec3 em = fluor(b.rgb) * fluorM(b) * 0.85;
+    vec3 halo = vec3(0.0);
+    for (int k = 0; k < 8; k++) {
+      float ang = float(k) * 0.7854;
+      float rr = 8.0 + 8.0 * float(k & 1);
+      vec4 st = stat(p + vec2(cos(ang), sin(ang)) * rr);
+      halo += fluor(st.rgb) * fluorM(st);
+    }
+    col += (em + halo * 0.05 + fluo * 0.9) * pulse * n;
   }
   float glow = 0.0;
   if (water < 0.5) { for (int i = 0; i < 48; i++) { if (i >= uObjN) break; col = shadowOf(p, col, uObj[i]); } }
   for (int i = 0; i < 48; i++) { if (i >= uObjN) break; col = fish(p, col, uObj[i], float(i), glow); }
-  // 关灯：深蓝的夜灯
-  if (n > 0.01) {
-    float lum = dot(col, vec3(0.3, 0.59, 0.11));
-    vec3 dark = mix(vec3(lum), col, 0.4) * vec3(0.22, 0.30, 0.52);
-    col = mix(col, dark, n);
-    col += vec3(0.6, 0.4, 1.0) * glow * 0.35 * n;
-  }
+  col += vec3(0.6, 0.4, 1.0) * glow * 0.35 * n;
   return col;
 }
 `,
   init() {
     const f = () => P.fish;
     this.life = makeLife([
-      { type: 0, n: () => 3 * f(), speed: 34, turn: 1.6, mode: 'day', avoid: 36, sideView: true },
-      { type: 1, n: () => 2 * f(), speed: 40, turn: 1.2, mode: 'day', avoid: 44, sideView: true },
-      { type: 2, n: () => 2 * f(), speed: 22, turn: 0.9, mode: 'day', avoid: 40, sideView: true },
-      { type: 3, n: () => 14 * f(), speed: 42, turn: 2.4, mode: 'day', avoid: 36, sideView: true, flock: true, groups: 2, flockR: 80, sepR: 14 },
-      { type: 4, n: () => 1 * f(), speed: 14, turn: 0.8, mode: 'day', avoid: 40, sideView: true },
-      { type: 5, n: () => 4 * f(), speed: 8, turn: 0.4, mode: 'night', avoid: 40, wander: 0.5 },
-      { type: 6, n: () => 12 * f(), speed: 26, turn: 2.0, mode: 'night', avoid: 40, sideView: true, flock: true, groups: 2, flockR: 90, sepR: 16 },
-      { type: 7, n: () => 3 * f(), speed: 10, turn: 0.5, mode: 'night', avoid: 30 },
+      { type: 0, n: () => 2 * f(), speed: 30, turn: 1.6, mode: 'any', avoid: 36, sideView: true, lostAt: 6 },
+      { type: 1, n: () => 2 * f(), speed: 40, turn: 1.2, mode: 'day', avoid: 44, sideView: true, lostAt: 10 },
+      { type: 2, n: () => 2 * f(), speed: 22, turn: 0.9, mode: 'day', avoid: 40, sideView: true, lostAt: 10 },
+      { type: 3, n: () => 14 * f(), speed: 42, turn: 2.4, mode: 'day', avoid: 36, sideView: true, flock: true, groups: 2, flockR: 80, sepR: 14, lostAt: 4 },
+      { type: 4, n: () => 1 * f(), speed: 14, turn: 0.8, mode: 'day', avoid: 40, sideView: true, lostAt: 8 },
+      { type: 5, n: () => 4 * f(), speed: 8, turn: 0.4, mode: 'night', avoid: 40, wander: 0.5, lostAt: 14 },
+      { type: 6, n: () => 12 * f(), speed: 26, turn: 2.0, mode: 'night', avoid: 40, sideView: true, flock: true, groups: 2, flockR: 90, sepR: 16, lostAt: 4 },
+      { type: 7, n: () => 3 * f(), speed: 10, turn: 0.5, mode: 'night', avoid: 30, lostAt: 10 },
+      { type: 8, n: () => 3 * f(), speed: 12, turn: 0.9, mode: 'night', avoid: 46, sideView: true, lostAt: 10 },
     ]);
   },
   onResize() { this.life.reset(); },

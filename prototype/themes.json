@@ -332,7 +332,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/lagoon.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 30% 40% at 30% 50%, #fbf1dc 60%, #a6ece0 70%, transparent 75%), linear-gradient(160deg, #57d6cf, #0f7fae)",
+      "thumb": "url(thumbs/lagoon.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 30% 40% at 30% 50%, #fbf1dc 60%, #a6ece0 70%, transparent 75%), linear-gradient(160deg, #57d6cf, #0f7fae)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -625,7 +625,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/opensea.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 22% 30% at 40% 50%, #5d8f3f 50%, #f4e2b8 60%, #49b8d4 70%, transparent 76%), linear-gradient(160deg, #1d5fc0, #0f3f8f)",
+      "thumb": "url(thumbs/opensea.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 22% 30% at 40% 50%, #5d8f3f 50%, #f4e2b8 60%, #49b8d4 70%, transparent 76%), linear-gradient(160deg, #1d5fc0, #0f3f8f)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -927,7 +927,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/inktown.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 22% 20% at 44% 52%, #f3eed0 92%, transparent 96%), linear-gradient(168deg, transparent 62%, #b8c9b0 62%, #b8c9b0 70%, transparent 70%), repeating-linear-gradient(90deg, #f6f0d8 0 12px, #4a3c30 12px 13px), #f2ecd4",
+      "thumb": "url(thumbs/inktown.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 22% 20% at 44% 52%, #f3eed0 92%, transparent 96%), linear-gradient(168deg, transparent 62%, #b8c9b0 62%, #b8c9b0 70%, transparent 70%), repeating-linear-gradient(90deg, #f6f0d8 0 12px, #4a3c30 12px 13px), #f2ecd4",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1025,7 +1025,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/rooftops.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 22% 20% at 40% 54%, #eee8dc 92%, transparent 96%), repeating-linear-gradient(90deg, #cc4e38 0 13px, #efe6d6 13px 16px, #e0703f 16px 27px, #efe6d6 27px 30px), #efe6d6",
+      "thumb": "url(thumbs/rooftops.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 22% 20% at 40% 54%, #eee8dc 92%, transparent 96%), repeating-linear-gradient(90deg, #cc4e38 0 13px, #efe6d6 13px 16px, #e0703f 16px 27px, #efe6d6 27px 30px), #efe6d6",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1123,7 +1123,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/atlas.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 24% 30% at 30% 44%, #e6dcc0 84%, #4a3520 86%, #4a3520 89%, transparent 92%), radial-gradient(ellipse 40% 50% at 62% 30%, #dcc597 0%, transparent 100%), #e8d7aa",
+      "thumb": "url(thumbs/atlas.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 24% 30% at 30% 44%, #e6dcc0 84%, #4a3520 86%, #4a3520 89%, transparent 92%), radial-gradient(ellipse 40% 50% at 62% 30%, #dcc597 0%, transparent 100%), #e8d7aa",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1299,7 +1299,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/floatisles.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 18% 30% at 22% 40%, #5f8f45 60%, transparent 64%), radial-gradient(ellipse 14% 22% at 64% 46%, #6f9a4c 60%, transparent 64%), linear-gradient(180deg, #cfe7e6, #9fc8c9)",
+      "thumb": "url(thumbs/floatisles.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 18% 30% at 22% 40%, #5f8f45 60%, transparent 64%), radial-gradient(ellipse 14% 22% at 64% 46%, #6f9a4c 60%, transparent 64%), linear-gradient(180deg, #cfe7e6, #9fc8c9)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1416,7 +1416,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/aquarium.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 20% 40% at 20% 60%, #77787c 70%, transparent 74%), radial-gradient(circle at 60% 40%, #ff7a2a 0 3%, transparent 3.5%), linear-gradient(180deg, #8edcea, #1f7598)",
+      "thumb": "url(thumbs/aquarium.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 20% 40% at 20% 60%, #77787c 70%, transparent 74%), radial-gradient(circle at 60% 40%, #ff7a2a 0 3%, transparent 3.5%), linear-gradient(180deg, #8edcea, #1f7598)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1496,7 +1496,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/deepsea.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 18% 40% at 20% 55%, #2c2f36 70%, transparent 74%), radial-gradient(circle at 70% 60%, #ff6a7a 0 3%, transparent 3.5%), linear-gradient(180deg, #2c78c4, #061a3c)",
+      "thumb": "url(thumbs/deepsea.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 18% 40% at 20% 55%, #2c2f36 70%, transparent 74%), radial-gradient(circle at 70% 60%, #ff6a7a 0 3%, transparent 3.5%), linear-gradient(180deg, #2c78c4, #061a3c)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1566,7 +1566,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/cosmos.webp?v=3) center / cover no-repeat, radial-gradient(circle at 70% 55%, #e0a060 0 9%, transparent 9.5%), radial-gradient(ellipse 22% 30% at 25% 45%, #8a8078 70%, transparent 74%), radial-gradient(ellipse 50% 40% at 50% 40%, #6b2a77 0%, transparent 70%), #0b0f24",
+      "thumb": "url(thumbs/cosmos.webp?v=4) center / cover no-repeat, radial-gradient(circle at 70% 55%, #e0a060 0 9%, transparent 9.5%), radial-gradient(ellipse 22% 30% at 25% 45%, #8a8078 70%, transparent 74%), radial-gradient(ellipse 50% 40% at 50% 40%, #6b2a77 0%, transparent 70%), #0b0f24",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1646,7 +1646,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/alienworld.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 22% 30% at 30% 50%, #d8cdea 70%, transparent 74%), radial-gradient(circle at 70% 40%, #45d0c8 0 4%, transparent 4.5%), radial-gradient(circle at 76% 70%, #f070c0 0 3%, transparent 3.5%), #4a2a5e",
+      "thumb": "url(thumbs/alienworld.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 22% 30% at 30% 50%, #d8cdea 70%, transparent 74%), radial-gradient(circle at 70% 40%, #45d0c8 0 4%, transparent 4.5%), radial-gradient(circle at 76% 70%, #f070c0 0 3%, transparent 3.5%), #4a2a5e",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1725,7 +1725,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/portalhop.webp?v=3) center / cover no-repeat, radial-gradient(circle at 70% 40%, #b8ff70 0 6%, #3fbf4a 7% 11%, transparent 12%), radial-gradient(ellipse 18% 30% at 25% 50%, #6fbf45 70%, transparent 74%), linear-gradient(180deg, #a2e8b8, #f1e08a)",
+      "thumb": "url(thumbs/portalhop.webp?v=4) center / cover no-repeat, radial-gradient(circle at 70% 40%, #b8ff70 0 6%, #3fbf4a 7% 11%, transparent 12%), radial-gradient(ellipse 18% 30% at 25% 50%, #6fbf45 70%, transparent 74%), linear-gradient(180deg, #a2e8b8, #f1e08a)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1803,7 +1803,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/synthwave.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 20% 30% at 30% 50%, #1c0f33 70%, #ff5ad0 72%, transparent 76%), repeating-linear-gradient(90deg, #ff5ad0 0 1px, transparent 1px 22px), repeating-linear-gradient(0deg, #ff5ad0 0 1px, transparent 1px 22px), #1c0f33",
+      "thumb": "url(thumbs/synthwave.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 20% 30% at 30% 50%, #1c0f33 70%, #ff5ad0 72%, transparent 76%), repeating-linear-gradient(90deg, #ff5ad0 0 1px, transparent 1px 22px), repeating-linear-gradient(0deg, #ff5ad0 0 1px, transparent 1px 22px), #1c0f33",
       "thumbSource": "custom",
       "groups": [
         {
@@ -1882,7 +1882,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/lavafield.webp?v=3) center / cover no-repeat, linear-gradient(135deg,#2a1a16 0%,#5a2a14 40%,#e8561a 62%,#2a1a16 80%,#120a08 100%)",
+      "thumb": "url(thumbs/lavafield.webp?v=4) center / cover no-repeat, linear-gradient(135deg,#2a1a16 0%,#5a2a14 40%,#e8561a 62%,#2a1a16 80%,#120a08 100%)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -2016,7 +2016,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/rainwindow.webp?v=3) center / cover no-repeat, linear-gradient(160deg,#2a3340 0%,#5b6678 45%,#d98a5a 78%,#c04f8f 100%)",
+      "thumb": "url(thumbs/rainwindow.webp?v=4) center / cover no-repeat, linear-gradient(160deg,#2a3340 0%,#5b6678 45%,#d98a5a 78%,#c04f8f 100%)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -2416,7 +2416,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/circuitboard.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 18% 36% at 24% 46%, #0b0c0e 60%, transparent 64%), repeating-linear-gradient(0deg, transparent 0 14px, rgba(190,230,170,.22) 14px 17px), linear-gradient(135deg, #0c4a26, #1f8a47 55%, #0a3a1d)",
+      "thumb": "url(thumbs/circuitboard.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 18% 36% at 24% 46%, #0b0c0e 60%, transparent 64%), repeating-linear-gradient(0deg, transparent 0 14px, rgba(190,230,170,.22) 14px 17px), linear-gradient(135deg, #0c4a26, #1f8a47 55%, #0a3a1d)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -2517,7 +2517,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/zengarden.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 22% 24% at 36% 55%, #4f7a3a 0 78%, transparent 82%), radial-gradient(circle at 74% 28%, #b6382c 0 7%, transparent 8%), repeating-radial-gradient(circle at 36% 55%, #e4dccb 0 5px, #cbc2ad 5px 9px)",
+      "thumb": "url(thumbs/zengarden.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 22% 24% at 36% 55%, #4f7a3a 0 78%, transparent 82%), radial-gradient(circle at 74% 28%, #b6382c 0 7%, transparent 8%), repeating-radial-gradient(circle at 36% 55%, #e4dccb 0 5px, #cbc2ad 5px 9px)",
       "thumbSource": "custom",
       "groups": [
         {
@@ -2790,7 +2790,7 @@
       "status": "ready",
       "product": "free",
       "local": true,
-      "thumb": "url(thumbs/metropolis.webp?v=3) center / cover no-repeat, radial-gradient(ellipse 22% 24% at 28% 50%, #6fa35a 90%, transparent 94%), linear-gradient(100deg, transparent 42%, #3b7f96 42% 52%, transparent 52%), repeating-linear-gradient(90deg, #4a4d55 0 8px, #b9b5aa 8px 40px), linear-gradient(135deg, #27324a, #4a6a8a 55%, #e8b86a)",
+      "thumb": "url(thumbs/metropolis.webp?v=4) center / cover no-repeat, radial-gradient(ellipse 22% 24% at 28% 50%, #6fa35a 90%, transparent 94%), linear-gradient(100deg, transparent 42%, #3b7f96 42% 52%, transparent 52%), repeating-linear-gradient(90deg, #4a4d55 0 8px, #b9b5aa 8px 40px), linear-gradient(135deg, #27324a, #4a6a8a 55%, #e8b86a)",
       "thumbSource": "custom",
       "groups": [
         {

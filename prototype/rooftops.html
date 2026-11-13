@@ -14,10 +14,17 @@ window.SCAPE = {
   weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
   bg: '#efe6d6',
   defaults: { sigma: 64, warp: 30, canal: 1, color: 0.5 },
-  uni: ['canal', 'color'],
+  uni: ['sigma', 'color', '_ry', '_a1', '_ph', '_a2', '_xa', '_xb'],   // 后六个是 JS 规划出来的运河路径（隐藏键）
   glsl: `
-#define CANAL uP[0]
+#define SIGMA uP[0]
 #define COLORFUL uP[1]
+#define CRY uP[2]
+#define CA1 uP[3]
+#define CPH uP[4]
+#define CA2 uP[5]
+#define CXA uP[6]
+#define CXB uP[7]
+#define HASCANAL (CXB > CXA)
 const vec2 BLOCK = vec2(176.0, 124.0);
 const float STREET = 16.0;
 const vec3 STONE = vec3(0.93, 0.90, 0.85), STREETC = vec3(0.82, 0.78, 0.72), CANALC = vec3(0.22, 0.58, 0.66), GREEN = vec3(0.42, 0.60, 0.33);
@@ -25,10 +32,13 @@ const vec2 SUN = vec2(0.6, 0.8);
 
 // 街道轻微弯曲：几何上整个城镇在“弯曲空间”里排成格子（JS 里的行人用同一个公式）
 vec2 wOff(vec2 p) { return vec2(4.5 * sin(p.y * 0.013 + 1.0) + 1.8 * sin(p.y * 0.037 + 0.5), 4.0 * sin(p.x * 0.011 + 2.0) + 1.5 * sin(p.x * 0.031 + 1.0)); }
-float riverY(float x) { return uRes.y * 0.56 + 80.0 * sin(x * 0.0045 + 1.3) + 34.0 * sin(x * 0.013 + 0.4); }
-float riverSlope(float x) { return 80.0 * 0.0045 * cos(x * 0.0045 + 1.3) + 34.0 * 0.013 * cos(x * 0.013 + 0.4); }
-float riverD(vec2 p) { return abs(p.y - riverY(p.x)) - 24.0; }
-float riverAdj(float f) { return 24.0 * (1.0 - ss(10.0, 70.0, f)); }   // 图标附近运河变窄直到断开
+// 运河：JS 在图标之间规划出一条连续的路径（CRY 基线 + 两个正弦），两端是圆头的船坞；放不下就整条不画（CXB <= CXA）
+float riverY(float x) { return CRY + CA1 * sin(x * 0.0045 + CPH) + CA2 * sin(x * 0.013 + 0.4); }
+float riverSlope(float x) { return CA1 * 0.0045 * cos(x * 0.0045 + CPH) + CA2 * 0.013 * cos(x * 0.013 + 0.4); }
+float riverD(vec2 p) {
+  float ex = max(max(CXA + 24.0 - p.x, p.x - (CXB - 24.0)), 0.0);
+  return length(vec2(ex, p.y - riverY(p.x))) - 24.0;
+}
 bool isBridge(vec2 p) { float bx = mod(p.x + wOff(p).x, BLOCK.x); return bx < STREET * 0.5 || bx > BLOCK.x - STREET * 0.5; }
 
 // kind：0 街道，1 房子，2 院子，3 广场，4 河边石岸；info = (房子, 局部 y 比例, 墙高比例, 种子)
@@ -53,7 +63,7 @@ float cityAt(vec2 p0, out vec4 info, out vec2 fp, out vec2 sz) {
   vec2 lotP = lotC - wOff(lotC);
   float fl = field(lotP);
   if (fl < 8.0) return 3.0;
-  if (CANAL > 0.5 && riverD(lotP) + riverAdj(fl) < rh * 0.5 + 6.0) return 4.0;
+  if (HASCANAL && riverD(lotP) < rh * 0.5 + 6.0) return 4.0;
   float seedH = hash2(bi * 13.0 + vec2(k, row * 5.0));
   if (seedH < 0.08) { fp = vec2(l.x - x0, ry); sz = vec2(w, rh); info = vec4(0.0, 0.0, 0.0, seedH); return 2.0; }
   float inset = 1.0 + 2.0 * hash2(vec2(seedH, 6.0));
@@ -243,6 +253,53 @@ vec3 stoneCol(vec2 p) {
   return c;
 }
 
+// 扇形（鱼鳞）铺装：一行行错开的弧形石块
+vec3 fanPave(vec2 p) {
+  const float FW = 14.0, FR = 7.0, FH = 3.5;
+  float r = floor(p.y / FH);
+  float xo = p.x + 0.5 * FW * mod(r, 2.0);
+  float cx = floor(xo / FW);
+  float d = length(vec2(xo - (cx + 0.5) * FW, p.y - r * FH - FR));
+  float own = d < FR ? 1.0 : 0.0;
+  float xo2 = p.x + 0.5 * FW * mod(r - 1.0, 2.0);
+  float cx2 = floor(xo2 / FW);
+  float d2 = length(vec2(xo2 - (cx2 + 0.5) * FW, p.y - (r - 1.0) * FH - FR));
+  float dd = own > 0.5 ? d : d2;
+  float id = own > 0.5 ? hash2(vec2(cx, r) + 7.0) : hash2(vec2(cx2 + 40.0, r - 1.0) + 7.0);
+  vec3 c = mix(vec3(0.90, 0.87, 0.81), vec3(0.85, 0.77, 0.69), step(0.58, id));
+  c *= 0.94 + 0.10 * hash2(vec2(cx, r) + 1.0);
+  c *= 1.0 - 0.15 * ss(0.9, 0.15, abs(d - FR));
+  c *= 1.0 - 0.08 * ss(FR - 2.5, FR, dd);
+  return c;
+}
+// 大石板：错缝的长方形，缝细而浅
+vec3 slabPave(vec2 p) {
+  vec2 g = p / vec2(22.0, 11.0); g.x += floor(g.y) * 0.37;
+  vec2 e = abs(fract(g) - 0.5);
+  vec3 c = mix(vec3(0.91, 0.88, 0.83), vec3(0.86, 0.83, 0.80), hash2(floor(g) + 5.0));
+  c *= 1.0 - 0.16 * ss(0.455, 0.5, max(e.x, e.y));
+  return c;
+}
+// 广场：碎石 / 扇形 / 石板分区，沿图标轮廓有一圈赤陶嵌线，最外缘是花岗岩镶边
+vec3 plazaCol(vec2 p, float f) {
+  vec3 c = stoneCol(p);
+  float za = N(p, 170.0).b, zb = N(p, 230.0).g;
+  float fan = ss(0.47, 0.53, za);
+  float slab = ss(0.52, 0.58, zb) * (1.0 - fan);
+  c = mix(c, fanPave(p), fan);
+  c = mix(c, slabPave(p), slab);
+  float ring = ss(1.5, 0.6, abs(f + 27.0));
+  c = mix(c, vec3(0.80, 0.60, 0.48) * (0.94 + 0.10 * hash2(floor(p / 5.0))), ring * 0.85);
+  c *= 1.0 - 0.16 * ss(1.0, 0.3, abs(abs(f + 27.0) - 3.2));
+  float gb = ss(-9.5, -8.5, f) * ss(0.0, -0.8, f);
+  vec2 gg = p / vec2(7.0, 4.5); gg.x += floor(gg.y) * 0.5;
+  vec2 ge = abs(fract(gg) - 0.5);
+  vec3 gc = vec3(0.64, 0.66, 0.69) * (0.90 + 0.18 * hash2(floor(gg) + 3.0));
+  gc *= 1.0 - 0.18 * ss(0.40, 0.5, max(ge.x, ge.y));
+  c = mix(c, gc, gb);
+  return c;
+}
+
 vec3 drawTree(vec3 col, vec2 p, vec2 c, float r, float sd) {
   vec2 q = p - c;
   col = mix(col, col * vec3(0.62, 0.66, 0.72), ss(2.5, -1.5, length(q - vec2(4.5, 5.5)) - r * 0.95) * 0.75);
@@ -283,7 +340,8 @@ vec3 drawUmbrella(vec3 col, vec2 p, vec2 c, float r, float sd) {
 vec3 drawFountain(vec3 col, vec2 p, vec2 c) {
   vec2 q = p - c; float d = length(q);
   col = mix(col, col * vec3(0.66, 0.68, 0.74), ss(2.0, -1.5, length(q - vec2(4.0, 5.0)) - 11.0) * 0.7);
-  if (d > 12.0) return col;
+  if (d > 15.0) return col;
+  col = mix(col, STONE * 0.84 * (0.96 + 0.08 * hash2(floor(q * 0.5))), ss(14.6, 13.6, d) * (1.0 - ss(12.6, 11.6, d)));
   vec3 rim = STONE * (0.95 + 0.1 * dot(q / max(d, 1.0), vec2(-0.6, -0.8)));
   col = mix(col, rim, ss(12.0, 11.0, d));
   vec3 wc = CANALC * 1.15 + vec3(0.06) * sin(d * 2.6) ;
@@ -294,25 +352,84 @@ vec3 drawFountain(vec3 col, vec2 p, vec2 c) {
   return col;
 }
 
-// 广场 / 石岸上的树、咖啡伞、喷泉：在 3x3 个格子里找，不会被格子边切掉
-vec3 decorate(vec3 col, vec2 p) {
+// 水井：石圈 + 小木架屋顶
+vec3 drawWell(vec3 col, vec2 p, vec2 c) {
+  vec2 q = p - c; float d = length(q);
+  col = mix(col, col * vec3(0.66, 0.68, 0.74), ss(2.0, -1.5, length(q - vec2(3.2, 4.2)) - 6.4) * 0.7);
+  if (d > 8.0) return col;
+  vec3 rim = STONE * 0.92 * (0.95 + 0.12 * dot(q / max(d, 1.0), vec2(-0.6, -0.8))) * (0.92 + 0.10 * hash2(floor(q * 0.8) + 3.0));
+  col = mix(col, rim, ss(6.4, 5.6, d));
+  col = mix(col, vec3(0.08, 0.14, 0.18), ss(3.8, 3.0, d));
+  vec2 rq = q + vec2(0.0, 0.3);
+  float roof = max(abs(rq.x) - 4.4, abs(rq.y) - 2.7);
+  col = mix(col, col * 0.7, ss(1.6, -0.6, max(abs(rq.x - 1.4) - 4.4, abs(rq.y - 1.8) - 2.7)) * 0.5 * (1.0 - ss(0.5, -0.5, roof)));
+  vec3 rc = vec3(0.80, 0.40, 0.28) * (rq.y < 0.0 ? 1.10 : 0.84) * (0.92 + 0.12 * step(0.5, fract(rq.x / 1.6)));
+  rc = mix(rc, rc * 1.25 + 0.03, ss(0.7, 0.2, abs(rq.y)));
+  col = mix(col, rc, ss(0.6, -0.4, roof));
+  return col;
+}
+// 花箱：赤陶盆里的绿叶和小花
+vec3 drawPlanter(vec3 col, vec2 p, vec2 c, float sd) {
+  vec2 q = p - c;
+  if (sd < 0.5) q = q.yx;
+  vec2 hs = vec2(9.0, 3.3);
+  col = mix(col, col * vec3(0.66, 0.68, 0.74), ss(1.8, -1.0, max(abs(q.x - 1.8) - hs.x, abs(q.y - 1.8) - hs.y)) * 0.6);
+  float d = max(abs(q.x) - hs.x, abs(q.y) - hs.y);
+  if (d > 1.0) return col;
+  vec3 box = vec3(0.76, 0.42, 0.30) * (q.y < 0.0 ? 1.08 : 0.84);
+  col = mix(col, box, ss(0.7, -0.5, d));
+  float di = max(abs(q.x) - hs.x + 1.1, abs(q.y) - hs.y + 1.1) + (N(p, 5.0).g - 0.5) * 1.8;
+  vec3 leaf = mix(vec3(0.27, 0.48, 0.24), vec3(0.46, 0.65, 0.30), N(p, 4.0).r) * (0.8 + 0.3 * (N(p, 2.5).b - 0.3));
+  vec2 fq = fract(p / 2.6) - 0.5, fi = floor(p / 2.6);
+  float hf = hash2(fi + sd * 31.0);
+  float hc = hash2(vec2(sd, 19.0));
+  vec3 fc = hc < 0.33 ? vec3(0.92, 0.35, 0.45) : (hc < 0.66 ? vec3(0.97, 0.80, 0.30) : vec3(0.96, 0.94, 0.90));
+  leaf = mix(leaf, fc, step(hf, 0.3) * ss(0.40, 0.2, length(fq)));
+  col = mix(col, leaf, ss(0.6, -0.6, di));
+  return col;
+}
+// 路灯（俯视：灯杆底座 + 灯罩），夜里的光晕写进 scene 的 alpha
+vec3 drawLamp(vec3 col, vec2 p, vec2 c) {
+  vec2 q = p - c; float d = length(q);
+  col = mix(col, col * 0.7, ss(1.5, -0.8, length(q - vec2(2.2, 2.8)) - 1.7) * 0.55);
+  col = mix(col, vec3(0.20, 0.19, 0.20), ss(0.7, -0.3, d - 2.0));
+  col = mix(col, vec3(0.97, 0.92, 0.78), ss(0.5, -0.4, d - 0.9));
+  return col;
+}
+
+// 喷泉和水井的位置由 JS 在广场里挑好，放在对象列表最前面（类型 8 喷泉，9 水井）
+bool nearFixed(vec2 cp) {
+  for (int i = 0; i < 4; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    if (floor(ob.w) < 7.5) break;
+    if (length(cp - ob.xy) < 30.0) return true;
+  }
+  return false;
+}
+
+// 广场 / 石岸上的树、咖啡伞、花箱、路灯：在 3x3 个格子里找，不会被格子边切掉
+vec3 decorate(vec3 col, vec2 p, inout float glow) {
   vec2 c0 = floor(p / 40.0);
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 c = c0 + vec2(float(i), float(j));
     float h = hash2(c + 11.0);
-    if (h > 0.34) continue;
+    if (h > 0.36) continue;
     vec2 cp = (c + 0.5 + (vec2(hash2(c + 3.0), hash2(c + 5.0)) - 0.5) * 0.35) * 40.0;
     if (length(p - cp) > 24.0) continue;
     float fc = field(cp);
-    if (fc < -45.0) continue;
+    if (fc + 1.02 * SIGMA < 50.0) continue;           // 离图标（含文字标签）太近的不放
     vec4 i3; vec2 f3, s3;
     float k3 = cityAt(cp, i3, f3, s3);
     if (!(fc < 0.0 || k3 > 2.5)) continue;
-    if (CANAL > 0.5 && riverD(cp) + riverAdj(fc) < 6.0) continue;
+    if (HASCANAL && riverD(cp) < 6.0) continue;
+    if (nearFixed(cp)) continue;
     float sd = hash2(c + 29.0);
-    if (h < 0.13) col = drawTree(col, p, cp, 7.0 + 4.0 * sd, sd);
-    else if (h < 0.27) col = drawUmbrella(col, p, cp, 6.5 + 1.5 * sd, sd);
-    else if (h < 0.285 && fc > 25.0 && k3 > 2.5) col = drawFountain(col, p, cp);
+    vec2 dq = p - cp;
+    if (h < 0.09) col = drawTree(col, p, cp, 7.0 + 4.0 * sd, sd);
+    else if (h < 0.17) { col = drawUmbrella(col, p, cp, 6.5 + 1.5 * sd, sd); glow = min(glow + 0.30 * exp(-dot(dq, dq) / 230.0), 1.0); }
+    else if (h < 0.26) col = drawPlanter(col, p, cp, sd);
+    else if (h < 0.31) { col = drawLamp(col, p, cp); glow = min(glow + 0.50 * exp(-dot(dq, dq) / 380.0) + 0.45 * exp(-dot(dq, dq) / 12.0), 1.0); }
     else col = drawTree(col, p, cp, 6.0 + 3.0 * sd, sd);
   }
   return col;
@@ -326,7 +443,7 @@ vec3 mooredBoats(vec3 wc, vec2 p) {
   float bx = (c + 0.5 + (hash2(vec2(c, 2.2)) - 0.5) * 0.3) * cw;
   float by = riverY(bx) + side * 17.5;
   if (isBridge(vec2(bx, by)) || isBridge(vec2(bx - 16.0, by)) || isBridge(vec2(bx + 16.0, by))) return wc;
-  if (field(vec2(bx, by)) < 90.0) return wc;
+  if (field(vec2(bx, by)) < 90.0 || bx < CXA + 44.0 || bx > CXB - 44.0) return wc;
   float ang = atan(riverSlope(bx));
   float L = 11.0 + 3.0 * hash2(vec2(c, 1.1));
   vec2 q = rot(p - vec2(bx, by), -ang);
@@ -354,18 +471,28 @@ vec4 scene(vec2 p) {
   float glow = 0.0;
   bool house = false;
   if (f < 0.0 || kind > 2.5) {
-    col = decorate(stoneCol(p), p);
+    col = decorate(plazaCol(p, f), p, glow);
+    for (int i = 0; i < 4; i++) {                         // JS 挑好的喷泉 / 水井
+      if (i >= uObjN) break;
+      vec4 ob = uObj[i];
+      float ty = floor(ob.w);
+      if (ty < 7.5) break;
+      vec2 q = p - ob.xy;
+      if (abs(q.x) > 20.0 || abs(q.y) > 20.0) continue;
+      col = ty < 8.5 ? drawFountain(col, p, ob.xy) : drawWell(col, p, ob.xy);
+      glow = min(glow + (ty < 8.5 ? 0.38 : 0.22) * exp(-dot(q, q) / 190.0), 1.0);
+    }
   } else if (kind < 0.5) {
     vec2 g = p / vec2(5.0, 3.6); g.x += floor(g.y) * 0.5;
     vec2 e = abs(fract(g) - 0.5);
     col = STREETC * (0.90 + 0.14 * hash2(floor(g)));
     col *= 1.0 - 0.12 * ss(0.40, 0.5, max(e.x, e.y * 1.1));
     col *= 1.0 + (N(p, 60.0).r - 0.5) * 0.10;
-    col = decorate(col, p);
+    col = decorate(col, p, glow);
     vec2 q = p + wOff(p);
     vec2 lc = floor(q / vec2(BLOCK.x * 0.5, BLOCK.y)) * vec2(BLOCK.x * 0.5, BLOCK.y) + STREET * 0.25;
     float dl = length(q - lc);
-    glow = 0.9 * exp(-dl * dl / 7.0) + 0.45 * exp(-dl * dl / 90.0);
+    glow = min(glow + 0.9 * exp(-dl * dl / 7.0) + 0.45 * exp(-dl * dl / 90.0), 1.0);
     col = mix(col, vec3(0.25), (1.0 - ss(0.8, 1.5, dl)) * 0.7);
   } else if (kind < 1.5) {
     house = true;
@@ -378,22 +505,22 @@ vec4 scene(vec2 p) {
     if (sd < 0.55)
     col = drawTree(col, p, c, min(sz.x, sz.y) * 0.32, sd);
   }
-  // 房子的影子：落在右下方的街、广场、院子里
+  // 房子的影子：落在右下方的街、广场、院子里，越远越淡（软边）
   float sh = 1.0;
-  if (!house && f >= 0.0) {
+  if (!house) {
     vec4 i2; vec2 f2, s2;
-    for (int k = 1; k <= 3; k++) {
+    for (int k = 1; k <= 5; k++) {
       float d = 3.0 * float(k);
       if (cityAt(p - SUN * d, i2, f2, s2) == 1.0) {
-        float reach = (5.0 + 22.0 * (i2.z - 0.2)) * (hash2(vec2(i2.w, 17.0)) < 0.74 ? 1.0 : 0.6);
-        if (d <= reach) sh = min(sh, 0.76 + 0.03 * float(k));
+        float reach = (9.0 + 40.0 * (i2.z - 0.2)) * (hash2(vec2(i2.w, 17.0)) < 0.74 ? 1.0 : 0.6);
+        if (d <= reach) { float tt = d / reach; sh = min(sh, mix(0.70, 0.97, tt * tt)); }
       }
     }
     col *= sh;
   }
-  if (CANAL > 0.5 && f > 10.0) {
+  if (HASCANAL && f > 10.0) {
     float cy = riverY(p.x);
-    float rd = riverD(p) + riverAdj(f);
+    float rd = riverD(p);
     float m = ss(1.0, -1.0, rd);
     float dd = -rd;
     if (m > 0.0) {
@@ -418,6 +545,24 @@ vec4 scene(vec2 p) {
         col = mix(col, deck, m);
       } else col = mix(col, wc, m);
       glow *= 1.0 - m;
+    }
+    // 石岸上的系船桩：贴着水边每隔一段一根，不在桥头和房子上
+    float pc = floor(p.x / 38.0);
+    if (hash2(vec2(pc, 91.0)) < 0.62) {
+      float px = (pc + 0.5 + (hash2(vec2(pc, 92.0)) - 0.5) * 0.4) * 38.0;
+      float sd2 = hash2(vec2(pc, 93.0)) < 0.5 ? -1.0 : 1.0;
+      vec2 pp = vec2(px, riverY(px) + sd2 * 27.2);
+      vec2 pq = p - pp;
+      if (length(pq) < 5.0 && !isBridge(pp) && !isBridge(pp + vec2(4.0, 0.0)) && !isBridge(pp - vec2(4.0, 0.0)) && abs(riverD(pp) - 3.2) < 0.8) {
+        vec4 i4; vec2 f4, s4;
+        if (cityAt(pp, i4, f4, s4) != 1.0 && field(pp) > 10.0) {
+          col = mix(col, col * 0.7, ss(2.0, -1.0, length(pq - vec2(1.6, 2.2)) - 2.0) * 0.6);
+          float dp = length(pq);
+          vec3 pcol = vec3(0.34, 0.26, 0.20) * (0.82 + 0.4 * dot(pq / max(dp, 0.5), vec2(-0.6, -0.8)) * min(1.0, dp / 2.2));
+          col = mix(col, pcol, ss(0.7, -0.5, dp - 2.1));
+          col = mix(col, vec3(0.64, 0.52, 0.40), ss(0.5, -0.3, dp - 1.0));
+        }
+      }
     }
   }
   col *= 1.0 + grain(p) * 0.03;
@@ -448,7 +593,7 @@ vec4 clothLine(float along, float across, float sd, float t) {
 }
 vec4 laundry(vec2 p, out float shad) {
   shad = 0.0;
-  if (abs(p.y - riverY(p.x)) < 31.0 && CANAL > 0.5) return vec4(0.0);
+  if (HASCANAL && riverD(p) < 7.0) return vec4(0.0);
   vec2 q = p + wOff(p);
   vec2 rc = floor(q / BLOCK + 0.5);
   vec2 s = q - rc * BLOCK;
@@ -565,16 +710,16 @@ float wake(vec2 d, float ang, float len, float wd, float t) {
 vec3 live(vec2 p, vec4 b) {
   vec3 col = b.rgb;
   float night = uNight;
+  float fld = field(p);                                     // 实时的场（图标移动时会变），尾迹、船影都用它蒙一层
   float cl = ss(0.55, 0.78, N(p * 0.5 + vec2(-uTime * 7.0, uTime * 2.5), 900.0).r);
   col *= 1.0 - cl * 0.10;
 
   // 运河的水面：亮纹和暗纹慢慢滑动
   float cy = riverY(p.x), dyc = p.y - cy;
   float wet = 0.0, dd = 0.0;
-  if (CANAL > 0.5 && abs(dyc) < 27.0) {
-    float f = field(p);
-    float rd = abs(dyc) - 24.0 + riverAdj(f);
-    if (f > 10.0 && !isBridge(p)) { wet = ss(-1.6, -2.6, rd); dd = -rd; }
+  if (HASCANAL && abs(dyc) < 28.0) {
+    float rd = riverD(p);
+    if (rd < 0.0 && fld > 10.0 && !isBridge(p)) { wet = ss(-1.6, -2.6, rd); dd = -rd; }
   }
   float gl = 0.0;
   if (wet > 0.0) {
@@ -582,6 +727,12 @@ vec3 live(vec2 p, vec4 b) {
     gl = ss(0.70, 0.88, r1);
     col += wet * (1.0 - night) * gl * vec3(0.5, 0.68, 0.68) * 0.22;
     col *= 1.0 - wet * ss(0.42, 0.2, r1) * 0.07;
+    // 细小的涟漪 + 两岸房屋边缘的倒影（从最近的岸向对岸翻过来采样，带一点水波抖动）
+    float up0 = dyc < 0.0 ? -1.0 : 1.0;
+    float wob0 = (N(p * vec2(2.0, 0.5) + vec2(uTime * 4.0, 0.0), 50.0).r - 0.5) * 4.0;
+    col += wet * (1.0 - night) * 0.03 * sin(dyc * 1.1 + (N(p * vec2(0.4, 1.0), 70.0).r - 0.5) * 9.0 + uTime * 1.3);
+    vec3 rf = stat(vec2(p.x + wob0, p.y + up0 * 2.0 * (dd + 4.0))).rgb;
+    col = mix(col, rf * vec3(0.62, 0.82, 0.88), wet * (1.0 - night) * 0.20 * (1.0 - dd / 28.0));
   }
   // 晾晒的衣物 + 衣物的影子
   float lsh; vec4 ln = laundry(p, lsh);
@@ -638,13 +789,23 @@ vec3 live(vec2 p, vec4 b) {
       vec3 hairc = hash2(vec2(idx, 8.0)) < 0.5 ? vec3(0.18, 0.12, 0.1) : vec3(0.55, 0.38, 0.2);
       col = mix(col, hairc, cov(hd) * vis);
       col = mix(col, vec3(0.9, 0.72, 0.58), cov(hd + 1.0) * vis * step(0.5, hash2(vec2(idx, 9.0))) * 0.5);
+    } else if (ty > 7.5) {                                   // 喷泉：水面波纹和水花（石头在 scene 里画好了）
+      float dl = length(d);
+      if (ty < 8.5 && dl < 10.0) {
+        col += vec3(0.5, 0.6, 0.62) * 0.05 * (0.5 + 0.5 * sin(dl * 2.6 - uTime * 3.2)) * ss(9.0, 6.0, dl) * ss(1.6, 3.0, dl) * (1.0 - night * 0.5);
+        for (int k = 0; k < 6; k++) {
+          float a = float(k) * 1.0472 + uTime * 0.35;
+          float rad = 3.0 + 3.2 * abs(sin(uTime * 1.7 + float(k) * 1.9));
+          col = mix(col, vec3(0.95, 0.98, 1.0), cov(length(d - vec2(cos(a), sin(a)) * rad) - 0.8) * 0.7 * (1.0 - night * 0.4));
+        }
+      }
     } else {                                                 // 船
       if (!isBridge(p)) {
         vec4 bs = boatSprite(d, ob.z, ty, vis, uTime, ph * 0.37);
         float wk2 = wake(d, ob.z, ty < 4.5 ? 34.0 : 15.0, ty < 4.5 ? 2.2 : 3.0, uTime) * vis;
-        wk = max(wk, wk2 * wet);
+        wk = max(wk, wk2 * wet * ss(2.0, 16.0, fld));      // 尾迹只在水里、且在当前岸线以内
+        bs.a *= ss(2.0, 16.0, fld);
         col = mix(col, bs.rgb, bs.a);
-        col = mix(col, vec3(0.0, 0.1, 0.12), 0.0);
       }
     }
   }
@@ -655,6 +816,9 @@ vec3 live(vec2 p, vec4 b) {
   if (night > 0.01) {
     float fl = 0.88 + 0.12 * sin(uTime * 2.0 + p.x * 0.07 + p.y * 0.05);
     col += vec3(1.0, 0.76, 0.36) * b.a * night * 0.85 * fl;
+    // 窗光和路灯的光向四周溢出一点（地面上形成暖色光池）
+    float sp = (stat(p + vec2(7.0, 0.0)).a + stat(p - vec2(7.0, 0.0)).a + stat(p + vec2(0.0, 7.0)).a + stat(p - vec2(0.0, 7.0)).a) * 0.25;
+    col += vec3(1.0, 0.72, 0.38) * sp * night * 0.30 * fl;
     // 运河里的倒影：从最近那侧的河岸向对岸翻过来采样
     if (wet > 0.0) {
       float up = dyc < 0.0 ? -1.0 : 1.0;
@@ -663,20 +827,21 @@ vec3 live(vec2 p, vec4 b) {
       col += wet * vec3(1.0, 0.70, 0.34) * ra * (1.0 - dd / 28.0) * night * 0.55 * (0.7 + 0.3 * gl);
       col += wet * gl * night * vec3(0.5, 0.6, 0.85) * 0.10;
     }
-    // 广场上挂的灯串
+    // 广场边上零星挂几串灯（从楼边牵出来，只沿着广场边缘，不铺满整个广场）
     float srow = floor(p.y / 52.0);
-    if (hash2(vec2(srow, 71.0)) < 0.7) {
+    if (hash2(vec2(srow, 71.0)) < 0.3) {
       float y0 = (srow + 0.2 + 0.6 * hash2(vec2(srow, 72.0))) * 52.0;
       float u = p.x / 64.0, seg = floor(u), fu = fract(u);
       float sag = 5.0 * (1.0 - pow(2.0 * fu - 1.0, 2.0));
       float dy = p.y - (y0 + sag);
       if (abs(dy) < 5.0) {
         float fm = field(vec2((seg + 0.5) * 64.0, y0 + 2.0));
-        if (fm < 6.0 && hash2(vec2(seg, srow) + 5.0) < 0.8) {
+        float fa = field(vec2(seg * 64.0, y0)), fb = field(vec2(seg * 64.0 + 64.0, y0));
+        if (fm < 6.0 && fm > -40.0 && fa < 14.0 && fb < 14.0 && max(fa, fb) > -50.0 && hash2(vec2(seg, srow) + 5.0) < 0.35) {
           float bx = (floor(p.x / 8.0) + 0.5) * 8.0;
           float db = length(vec2(p.x - bx, dy));
           float tw = 0.8 + 0.2 * sin(uTime * 2.5 + bx * 0.7 + seg);
-          col += vec3(1.0, 0.82, 0.45) * (exp(-db * db / 1.6) + 0.25 * exp(-db * db / 14.0)) * night * tw;
+          col += vec3(1.0, 0.82, 0.45) * (exp(-db * db / 1.6) * 0.8 + 0.2 * exp(-db * db / 14.0)) * night * tw;
           col -= vec3(0.05) * night * ss(0.6, 0.2, abs(dy));
         }
       }
@@ -686,7 +851,7 @@ vec3 live(vec2 p, vec4 b) {
       if (i >= uObjN) break;
       vec4 ob = uObj[i];
       float ty = floor(ob.w);
-      if (ty < 3.5) continue;
+      if (ty < 3.5 || ty > 7.5) continue;
       vec2 d = p - ob.xy;
       if (abs(d.x) > 34.0 || abs(d.y) > 34.0) continue;
       float vis = fract(ob.w) / 0.99;
@@ -704,11 +869,85 @@ vec3 live(vec2 p, vec4 b) {
     { type: 1, n: () => 9, speed: 52, turn: 1.9, mode: 'day', flock: true, groups: 2, flockR: 110, sepR: 14, wrap: true, wander: 1.4 },
     { type: 2, n: () => 5, speed: 70, turn: 3.0, mode: 'night', flock: true, groups: 1, flockR: 90, sepR: 16, wrap: true, wander: 2.5 },
   ]),
-  walkers: [], boats: [],
+  walkers: [], boats: [], fixed: [], pend: false,
   // 和着色器里同一套街道弯曲、河道公式
   wOff(x, y) { return [4.5 * Math.sin(y * 0.013 + 1) + 1.8 * Math.sin(y * 0.037 + 0.5), 4 * Math.sin(x * 0.011 + 2) + 1.5 * Math.sin(x * 0.031 + 1)]; },
-  riverY(x) { return H * 0.56 + 80 * Math.sin(x * 0.0045 + 1.3) + 34 * Math.sin(x * 0.013 + 0.4); },
-  riverSlope(x) { return 80 * 0.0045 * Math.cos(x * 0.0045 + 1.3) + 34 * 0.013 * Math.cos(x * 0.013 + 0.4); },
+  riverY(x) { return (P._ry || 0) + (P._a1 || 0) * Math.sin(x * 0.0045 + (P._ph || 0)) + (P._a2 || 0) * Math.sin(x * 0.013 + 0.4); },
+  riverSlope(x) { return (P._a1 || 0) * 0.0045 * Math.cos(x * 0.0045 + (P._ph || 0)) + (P._a2 || 0) * 0.013 * Math.cos(x * 0.013 + 0.4); },
+  riverD(x, y) { const ex = Math.max((P._xa || 0) + 24 - x, x - ((P._xb || 0) - 24), 0); return Math.hypot(ex, y - this.riverY(x)) - 24; },
+  canalOn() { return P.canal > 0.5 && P._xb > P._xa; },
+  // ---- 规划：运河路径（连续、两端圆头）和广场里的喷泉 / 水井 ----
+  // 规划用的场值：形变中取新旧两个场里更靠近图标的那个，保证运河在两个场里都不碰图标
+  fAt(x, y, fin) { const b = sampleArr(FB.s, x, y); return fin ? b : Math.min(b, sampleArr(FA.s, x, y)); },
+  planKey() { return [P._ry, P._a1, P._ph, P._a2, P._xa, P._xb].join(); },
+  planCanal(fin) {
+    if (P.canal < 0.5 || W < 480) { P._xa = 0; P._xb = 0; return; }
+    const STEP = 20, n = Math.ceil(W / STEP) + 1;
+    const yMin = SAFE.t + 44, yMax = H - SAFE.b - 44, had = P._xb > P._xa;
+    let best = null, bs = 0;
+    const tryC = (ry, a1, ph, a2, isPrev) => {
+      let run0 = -1, bestLen = 0, b0 = 0, b1 = 0;
+      for (let i = 0; i <= n; i++) {
+        let good = false;
+        if (i < n) {
+          const x = Math.min(i * STEP, W);
+          const y = ry + a1 * Math.sin(x * 0.0045 + ph) + a2 * Math.sin(x * 0.013 + 0.4);
+          good = y > yMin && y < yMax && this.fAt(x, y, fin) > 45 && this.fAt(x, y - 28, fin) > 32 && this.fAt(x, y + 28, fin) > 32;
+        }
+        if (good) { if (run0 < 0) run0 = i; }
+        else if (run0 >= 0) { const len = (i - 1 - run0) * STEP; if (len > bestLen) { bestLen = len; b0 = run0; b1 = i - 1; } run0 = -1; }
+      }
+      if (bestLen < Math.max(360, W * 0.4)) return;
+      const score = bestLen + (isPrev ? 130 : 0) - Math.abs(ry / H - 0.56) * 30 + (a1 > 0 ? 6 : 0) + (a2 > 0 ? 6 : 0);
+      if (score > bs) { bs = score; best = { ry, a1, ph, a2, b0, b1 }; }
+    };
+    if (had) tryC(P._ry, P._a1, P._ph, P._a2, true);
+    for (let fr = 0.18; fr <= 0.86; fr += 0.035)
+      for (const a1 of [0, 26, 52]) for (const ph of (a1 ? [0.4, 1.7, 3.0, 4.3, 5.6] : [0]))
+        for (const a2 of [0, 16, 30]) tryC(fr * H, a1, ph, a2, false);
+    if (!best) { P._xa = 0; P._xb = 0; return; }       // 放不下一条完整的运河：整条不画，不留碎片
+    P._ry = best.ry; P._a1 = best.a1; P._ph = best.ph; P._a2 = best.a2;
+    P._xa = best.b0 === 0 ? -5000 : best.b0 * STEP + 8;
+    P._xb = best.b1 >= n - 1 ? W + 5000 : best.b1 * STEP - 8;
+  },
+  // 喷泉（半径 11）放在离图标 >=58px 的广场深处，放不下就放小水井；位置交给 scene（对象列表最前面，类型 8 / 9）
+  planPlaza(fin) {
+    this.fixed = [];
+    if (!fin) return;
+    const sg = P.sigma * 1.02, cand = [];
+    const x0 = SAFE.l + 30, x1 = W - SAFE.r - 30, y0 = SAFE.t + 30, y1 = H - SAFE.b - 30;
+    const ringOK = (x, y, r, minI) => {
+      for (let k = 0; k < 8; k++) {
+        const g = sampleArr(FB.s, x + r * Math.cos(k * 0.7854), y + r * Math.sin(k * 0.7854));
+        if (g > -1 || g + sg < minI) return false;
+      }
+      return true;
+    };
+    for (let y = y0; y <= y1; y += 12) for (let x = x0; x <= x1; x += 12) {
+      const f = sampleArr(FB.s, x, y);
+      if (f > -5 || f + sg < 52) continue;
+      if (this.canalOn() && this.riverD(x, y) < 42) continue;
+      if (f + sg >= 58 && f < -8 && ringOK(x, y, 15, 44)) cand.push({ x, y, big: 1, sc: -f });
+      else if (ringOK(x, y, 9, 46)) cand.push({ x, y, big: 0, sc: -f });
+    }
+    cand.sort((a, b) => b.big - a.big || b.sc - a.sc);
+    for (const c of cand) {
+      if (this.fixed.length >= 3) break;
+      if (this.fixed.every(o => Math.hypot(o[0] - c.x, o[1] - c.y) > 220)) this.fixed.push([c.x, c.y, 0, (c.big ? 8 : 9) + 0.99]);
+    }
+  },
+  plan() {
+    if (!FB || !FA) return;
+    const fin = curMix >= 1, k0 = this.planKey(), n0 = this.fixed.length + ':' + this.fixed.map(o => o[0] + ',' + o[1]).join(';');
+    this.planCanal(fin);
+    this.planPlaza(fin);
+    const n1 = this.fixed.length + ':' + this.fixed.map(o => o[0] + ',' + o[1]).join(';');
+    if (this.planKey() !== k0) {
+      cacheOK = false;
+      for (const b of this.boats) { b.reloc = true; b.vis = 0; }      // 运河换了路线：旧位置立刻不画，之后在新水道里重新淡入
+      for (const w of this.walkers) if (this.walkerBlocked(w, 0)) { w.vis = 0; this.placeWalker(w); }
+    } else if (n0 !== n1) cacheOK = false;
+  },
   // 街道坐标（q）→ 屏幕坐标
   toWorld(qx, qy) {
     let w = this.wOff(qx, qy), x = qx - w[0], y = qy - w[1];
@@ -738,8 +977,8 @@ vec3 live(vec2 p, vec4 b) {
   walkerXY(w) { const q = this.walkerQ(w, w.pos), p = this.toWorld(q[0], q[1]); w.x = p[0]; w.y = p[1]; },
   walkerBlocked(w, ahead) {
     const q = this.walkerQ(w, w.pos + w.dir * ahead), p = this.toWorld(q[0], q[1]);
-    if (P.canal < 0.5) return false;
-    return w.ax === 0 && Math.abs(p[1] - this.riverY(p[0])) < 26 && !this.isBridgeQ(q[0]);   // 横街上的水面不能走，竖街有桥
+    if (!this.canalOn()) return false;
+    return w.ax === 0 && this.riverD(p[0], p[1]) < 2 && !this.isBridgeQ(q[0]);   // 横街上的水面不能走，竖街有桥
   },
   initBoats() {
     this.boats.length = 0;
@@ -750,17 +989,20 @@ vec3 live(vec2 p, vec4 b) {
       this.boats.push(b);
     }
   },
+  boatRange() { return [Math.max((P._xa || 0) + 48, -60), Math.min((P._xb || 0) - 48, W + 60)]; },
   placeBoat(b) {
+    const r = this.boatRange(), lo = r[0] + 30, span = Math.max(r[1] - r[0] - 60, 1);
     for (let k = 0; k < 60; k++) {
-      b.x = 30 + Math.random() * (W - 60);
-      if (!FB || curS(b.x, this.riverY(b.x)) > 75) break;
+      b.x = lo + Math.random() * span;
+      if (!FB || curS(Math.min(Math.max(b.x, 0), W), this.riverY(b.x)) > 60) break;
     }
     b.dir = Math.random() < 0.5 ? -1 : 1;
-    b.vis = 0;
+    b.vis = 0; b.reloc = false;
   },
   init() { this.initWalkers(); this.initBoats(); },
-  onResize() { this.life.reset(); this.initWalkers(); this.initBoats(); },
-  onField() { for (const b of this.boats) if (FB && curS(b.x, this.riverY(b.x)) < 50) b.vis = Math.min(b.vis, 0.5); },
+  onResize() { this.life.reset(); this.plan(); this.initWalkers(); this.initBoats(); },
+  onField() { this.plan(); this.pend = curMix < 1; },
+  onSettings() { this.plan(); this.pend = curMix < 1; },
   step(dt, t) {
     dt = Math.min(dt, 0.1);
     this.life.step(dt, t);
@@ -792,20 +1034,28 @@ vec3 live(vec2 p, vec4 b) {
       this.walkerXY(w);
       if (w.vis > 0.01) out.push([w.x, w.y, w.idx * 4 + (w.ax === 0 ? (w.dir > 0 ? 0 : 2) : (w.dir > 0 ? 1 : 3)), 3 + Math.min(w.vis, 1) * 0.99]);
     }
-    // 船：贡多拉整天都在，划艇白天才出来；前面是图标就淡出，换个地方
+    // 船：贡多拉整天都在，划艇白天才出来；岸线 / 图标逼近、运河改道、划到运河尽头都先淡出（2.2/s），再换个水里的地方淡入
+    if (this.pend && curMix >= 1) { this.pend = false; this.plan(); }
+    const cOK = this.canalOn(), rg = this.boatRange(), lo = rg[0], hi = rg[1], full = lo <= -60 && hi >= W + 60;
+    const cl = v => Math.min(Math.max(v, 0), W);
     for (const b of this.boats) {
-      const want = b.ty === 4 || night < 0.5;
-      const bx = b.x + b.dir * 46, blocked = FB && curS(Math.min(Math.max(bx, 0), W), this.riverY(Math.min(Math.max(bx, 0), W))) < 55;
-      if (blocked || !want) b.vis = Math.max(0, b.vis - dt * 1.2);
-      else b.vis = Math.min(1, b.vis + dt * 0.7);
-      if (b.vis <= 0 && (blocked || !want)) { if (want) this.placeBoat(b); continue; }
+      if (!cOK) { b.vis = 0; continue; }                 // 没有运河：船全部收起
+      const want = cOK && hi - lo > 160 && (b.ty === 4 || night < 0.5);
+      let lost = !want;
+      if (want) {
+        const ax = cl(b.x + b.dir * 46);
+        lost = b.reloc || (!full && (b.x < lo || b.x > hi)) || (!!FB && (curS(cl(b.x), this.riverY(b.x)) < 25 || curS(ax, this.riverY(ax)) < 40));
+      }
+      if (lost) b.vis = Math.max(0, b.vis - dt * 2.2);
+      else b.vis = Math.min(1, b.vis + dt * 0.6);
+      if (b.vis <= 0 && lost) { if (want) this.placeBoat(b); continue; }
       b.x += b.dir * b.v * dt * (0.8 + 0.2 * Math.sin(t * 0.4 + b.ph));
-      if (b.x > W + 60) { b.x = -60; } else if (b.x < -60) { b.x = W + 60; }
+      if (full) { if (b.x > W + 60) b.x = -60; else if (b.x < -60) b.x = W + 60; }
       const y = this.riverY(b.x) + b.lane + Math.sin(t * 1.3 + b.ph) * 0.4;
       const a = Math.atan(this.riverSlope(b.x)) + (b.dir > 0 ? 0 : Math.PI);
       if (b.vis > 0.01) out.push([b.x, y, a, b.ty + Math.min(b.vis, 1) * 0.99]);
     }
-    this.objects = out.slice(0, 48);
+    this.objects = this.fixed.concat(out).slice(0, 48);   // 喷泉 / 水井排最前面，scene 靠它定位
   },
 };
 </script>

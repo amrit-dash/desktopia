@@ -36,23 +36,35 @@ vec2 bandGlow(vec2 p) {                          // x=亮度 y=尘埃带
   return vec2(g, exp(-l * l * 3.0));
 }
 
-// ---------- 星云：域扭曲 + 丝状纤维 + 尘埃暗带 ----------
+// ---------- 星云：大部分是深空，只有几缕克制的发射气体、暗尘带和一个遥远的星系 ----------
+vec3 galaxy(vec2 p) {
+  vec2 gc = uRes * vec2(0.15 + 0.7 * hash2(vec2(uSeed, 1.0)), 0.15 + 0.7 * hash2(vec2(uSeed, 2.0)));
+  vec2 q = rot(p - gc, 0.5 + 1.6 * hash2(vec2(uSeed, 3.0)));
+  if (abs(q.x) > 110.0 || abs(q.y) > 55.0) return vec3(0.0);
+  vec2 u = q / vec2(34.0, 10.0);
+  float r = length(u);
+  float disc = exp(-r * 1.7) * (0.75 + 0.5 * N(q + 20.0, 18.0).g);
+  float bulge = exp(-dot(q / vec2(10.0, 6.5), q / vec2(10.0, 6.5)));
+  float lane = 1.0 - 0.5 * exp(-u.y * u.y * 9.0) * ss(1.1, 0.1, abs(u.x));
+  return (vec3(0.55, 0.65, 1.0) * disc * 0.3 + vec3(1.0, 0.86, 0.66) * bulge * 0.75) * lane * 0.2;
+}
 vec3 nebula(vec2 p) {
-  vec2 pw = p + (N(p, 900.0).rg - 0.5) * 70.0;
-  float n1 = N(pw, 1100.0).r, n2 = N(pw + 400.0, 650.0).g, n3 = N(pw + 90.0, 240.0).b;
-  float A = ss(0.42, 0.85, n1 * 0.7 + n3 * 0.3);
-  float B = ss(0.5, 0.9, n2 * 0.7 + n3 * 0.3);
-  float fil = pow(1.0 - abs(N(pw + 33.0, 1500.0).g * 2.0 - 1.0), 8.0);
-  float fil2 = pow(1.0 - abs(N(pw + 11.0, 800.0).g * 2.0 - 1.0), 9.0);
-  vec3 neb = vec3(0.55, 0.14, 0.50) * A * 0.5 + vec3(0.08, 0.42, 0.58) * B * 0.48
-           + vec3(0.95, 0.55, 0.35) * ss(0.7, 0.95, n1 * n2 * 1.7) * 0.3;
-  neb += mix(vec3(1.0, 0.45, 0.75), vec3(0.4, 0.85, 1.0), n2) * fil * (A + B) * 0.2
-       + vec3(1.0, 0.8, 0.6) * fil2 * A * 0.12;
+  vec2 pw = p + (N(p, 900.0).rg - 0.5) * 90.0 + (N(p, 300.0).ba - 0.5) * 26.0;
+  float cloud = ss(0.4, 0.8, N(pw, 1500.0).r * 0.65 + N(pw + 300.0, 520.0).g * 0.35);   // 大尺度云团遮罩：多数地方是空的
+  float body = 0.3 + 0.7 * N(pw + 90.0, 240.0).b;
+  float fil = pow(1.0 - abs(N(pw + 33.0, 700.0).g * 2.0 - 1.0), 5.0);
+  float fil2 = pow(1.0 - abs(N(pw + 11.0, 330.0).a * 2.0 - 1.0), 6.0);
+  float hue = ss(0.35, 0.65, N(pw + 200.0, 1900.0).a);
+  vec3 gas = mix(vec3(0.05, 0.28, 0.34), vec3(0.38, 0.11, 0.2), hue);               // 青绿 <-> 玫瑰
+  vec3 neb = gas * cloud * body * 0.3;
+  neb += mix(vec3(0.1, 0.4, 0.46), vec3(0.55, 0.22, 0.28), hue) * fil * cloud * body * 0.15;
+  neb += vec3(0.62, 0.4, 0.18) * fil2 * cloud * cloud * 0.07;                          // 一点琥珀色
   float dust = pow(1.0 - abs(N(p * 0.8 + 200.0, 520.0).b * 2.0 - 1.0), 3.0) * ss(0.35, 0.7, N(p + 77.0, 380.0).r);
-  neb *= 1.0 - dust * 0.72;
+  neb *= 1.0 - dust * 0.85;                                                            // 暗尘带
   vec2 bg = bandGlow(p);
-  neb += vec3(0.42, 0.38, 0.55) * bg.x * (1.0 - 0.78 * bg.y) * 0.3;
-  return neb * (0.15 + 0.85 * NEB) * 1.35;
+  neb += vec3(0.3, 0.28, 0.38) * bg.x * (1.0 - 0.8 * bg.y) * 0.15;
+  neb = neb * (0.1 + 0.9 * NEB) * 1.1;
+  return neb + galaxy(p) * (1.0 - dust * 0.5);
 }
 
 // ---------- 小行星 ----------
@@ -92,7 +104,7 @@ vec4 ringSmp(vec3 P, float R, vec3 Lr) {
   a *= clamp(0.3 + 0.95 * bnd * (0.4 + nz), 0.0, 1.0);
   vec3 c = mix(vec3(0.58, 0.48, 0.40), vec3(0.96, 0.87, 0.72), clamp(bnd * nz * 1.8, 0.0, 1.0));
   float dp = dot(P, Lr), perp = length(P - dp * Lr);     // 行星投在环上的影
-  c *= 1.0 - 0.88 * ((dp < 0.0) ? ss(R * 1.02, R * 0.9, perp) : 0.0);
+  c *= 1.0 - 0.9 * ((dp < 0.0) ? ss(R * 1.07, R * 0.88, perp) : 0.0);
   return vec4(c, a * 0.92);
 }
 vec3 atmCol() { float pv = fract(uSeed * 0.137); return pv > 0.66 ? vec3(0.45, 0.78, 1.0) : pv > 0.33 ? vec3(0.9, 0.6, 1.0) : vec3(1.0, 0.8, 0.55); }
@@ -108,16 +120,22 @@ vec4 scene(vec2 p) {
     vec2 g = vec2(rockBase(p + vec2(e, 0.0)) - rockBase(p - vec2(e, 0.0)), rockBase(p + vec2(0.0, e)) - rockBase(p - vec2(0.0, e))) / (2.0 * e);
     vec3 c1 = craters(p, 44.0, 6.0, 18.0, 0.36, 5.0), c2 = craters(p, 17.0, 1.8, 5.0, 0.3, 40.0);
     g += c1.yz + c2.yz;
-    vec3 nrm = normalize(vec3(-g * 1.1, 1.0));
+    g += (N(p, 8.0).rg - 0.5) * 0.5;                                    // 风化微起伏
+    vec3 nrm = normalize(vec3(-g * 1.35, 1.0));
     float diff = dot(nrm, L3);
-    float lit = ss(-0.1, 0.6, diff);
+    float lam = clamp(diff, 0.0, 1.0);
+    float lit = ss(-0.02, 0.14, diff) * (0.42 + 0.78 * lam) + 0.05 * ss(-0.4, 0.3, diff);   // 锐利晨昏线
     float t1 = N(p, 420.0).r, t2 = N(p, 95.0).g;
     vec3 alb = mix(vec3(0.30, 0.27, 0.27), vec3(0.52, 0.46, 0.42), t2);
     alb *= mix(vec3(0.93, 0.98, 1.1), vec3(1.1, 1.0, 0.86), t1);
     alb = mix(alb, vec3(0.64, 0.6, 0.54), ss(0.7, 0.9, N(p, 90.0).b) * 0.5);
     alb *= 0.88 + 0.24 * N(p, 60.0).a;
-    alb *= 1.0 - clamp(-(c1.x + c2.x) * 0.06, 0.0, 0.3);           // 坑底略暗
-    vec3 amb = vec3(0.11, 0.115, 0.17) + nebula(p) * 0.35;            // 星云的反照
+    alb *= 0.9 + 0.22 * N(p, 5.0).r + 0.06 * (hash2(floor(p * 0.8)) - 0.5);       // 风化颗粒
+    float ch = c1.x + c2.x;
+    alb *= 1.0 - clamp(-ch * 0.06, 0.0, 0.3) + clamp(ch * 0.05, 0.0, 0.18);       // 坑底略暗、坑沿略亮
+    float ao = clamp(1.0 + ch * 0.035, 0.55, 1.1);
+    vec3 amb = (vec3(0.10, 0.105, 0.16) + nebula(p) * 0.4) * (0.7 + 0.5 * nrm.z) * ao;   // 暗面不是纯黑：星云反照 + 坑内遮蔽
+    amb += vec3(0.05, 0.06, 0.1) * max(dot(nrm.xy, -L3.xy), 0.0);                    // 背阳侧的冷色补光
     vec3 rock = alb * (amb + vec3(1.08, 1.02, 0.94) * lit);
     rock += vec3(0.25, 0.3, 0.5) * 0.05 * ss(0.0, 0.6, -diff) * ss(8.0, -4.0, sN);   // 背光缘的冷色边光
     float m = ss(1.2, -1.2, sN);
@@ -185,11 +203,12 @@ vec3 starLayer(vec2 p, float cell, float thr, float rmax, float tw, float k) {
   float h = hash2(g + k);
   if (h < thr) return vec3(0.0);
   vec2 sp = (g + 0.25 + 0.5 * vec2(hash2(g + k + 1.0), hash2(g + k + 2.0))) * cell;
-  float br = hash2(g + k + 3.0);
-  float v = ss(rmax * (0.45 + 0.55 * br), 0.0, length(p - sp)) * (0.35 + 0.65 * br);
+  float br = pow(hash2(g + k + 3.0), 2.2);
+  float v = ss(rmax * (0.4 + 0.6 * br), 0.0, length(p - sp)) * (0.25 + 0.75 * br);
   float twk = 1.0 - tw * (0.5 + 0.5 * sin(uTime * (1.2 + 3.0 * hash2(g + k + 4.0)) + h * 60.0));
-  vec3 tint = mix(vec3(0.65, 0.78, 1.0), vec3(1.0, 0.82, 0.62), hash2(g + k + 5.0));
-  return mix(vec3(1.0), tint, 0.6) * v * twk;
+  float tc = hash2(g + k + 5.0);                                                  // 色温：蓝白 -> 白 -> 黄 -> 橙
+  vec3 tint = tc < 0.3 ? mix(vec3(0.62, 0.76, 1.0), vec3(1.0), tc / 0.3) : tc < 0.75 ? mix(vec3(1.0), vec3(1.0, 0.9, 0.68), (tc - 0.3) / 0.45) : mix(vec3(1.0, 0.9, 0.68), vec3(1.0, 0.66, 0.46), (tc - 0.75) / 0.25);
+  return mix(vec3(1.0), tint, 0.8) * v * twk;
 }
 vec3 flare(vec2 p, float cell, float thr, float len, float k, float amp) {
   vec2 g = floor(p / cell);
@@ -198,7 +217,7 @@ vec3 flare(vec2 p, float cell, float thr, float len, float k, float amp) {
   vec2 sp = (g + 0.2 + 0.6 * vec2(hash2(g + k + 1.0), hash2(g + k + 2.0))) * cell;
   vec2 d = abs(p - sp);
   float ph = 0.55 + 0.45 * sin(uTime * (0.7 + hash2(g + k + 3.0)) + h * 50.0);
-  float v = exp(-dot(d, d) / 2.5) + 0.7 * exp(-d.x * len) * exp(-d.y * d.y * 1.5) + 0.7 * exp(-d.y * len) * exp(-d.x * d.x * 1.5);
+  float v = exp(-dot(d, d) / 2.5) + 0.12 * exp(-dot(d, d) / 16.0) + 0.7 * exp(-d.x * len) * exp(-d.y * d.y * 1.5) + 0.7 * exp(-d.y * len) * exp(-d.x * d.x * 1.5);
   return mix(vec3(1.0), mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.65), hash2(g + k + 4.0)), 0.5) * v * amp * ph;
 }
 
@@ -237,12 +256,13 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
   if (type < 0.5) {                     // 彗星：彗发 + 带纤维的离子尾 + 弯曲的尘埃尾
     if (q.x > 24.0 || q.x < -300.0 || abs(q.y) > 90.0) return col;
     float tl = max(-q.x, 0.0);
+    float fm = ss(2.0, 16.0, field(p));                                   // 尾巴不压在新长出的岩石上
     float head = exp(-dot(q, q) / 9.0) * 1.6 + exp(-dot(q, q) / 90.0) * 0.5;
     float nz = N(vec2(q.x * 0.6, q.y * 3.5), 70.0).r;
     float ion = exp(-q.y * q.y / (1.5 + tl * 0.05)) * ss(0.0, 12.0, tl) * (1.0 - ss(60.0, 290.0, tl)) * (0.5 + 0.9 * nz);
     float dy = q.y - tl * tl * 0.0009 - tl * 0.1;
     float dust = exp(-dy * dy / (6.0 + tl * 0.5)) * ss(0.0, 10.0, tl) * (1.0 - ss(30.0, 200.0, tl)) * (0.5 + 0.7 * N(vec2(q.x * 0.3, q.y * 1.5) + 9.0, 50.0).g);
-    return col + (head * vec3(1.0, 0.97, 0.9) + ion * vec3(0.35, 0.7, 1.0) * 0.75 + dust * vec3(1.0, 0.82, 0.55) * 0.35) * vis;
+    return col + (head * vec3(1.0, 0.97, 0.9) + (ion * vec3(0.35, 0.7, 1.0) * 0.75 + dust * vec3(1.0, 0.82, 0.55) * 0.35) * fm) * vis;
   } else if (type < 1.5) {              // 火箭：略带倾角的俯视，金属机身 + 带景深的尾翼 + 座舱 + 蓝白尾焰
     if (q.x > 42.0 || q.x < -84.0 || abs(q.y) > 28.0) return col;
     vec3 c = col;
@@ -256,7 +276,7 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
     float outer = exp(-q.y * q.y / (5.0 + fx * 0.5)) * ss(plen * 1.7, 0.0, fx) * pon;
     vec2 nzp = q - vec2(-31.0, 0.0);
     float halo = exp(-dot(nzp, nzp) / 70.0);
-    c += (vec3(0.3, 0.55, 1.0) * outer * 0.7 + vec3(0.85, 0.95, 1.0) * core + vec3(0.25, 0.45, 1.0) * halo * 0.3) * vis;
+    c += (vec3(0.3, 0.55, 1.0) * outer * 0.7 + vec3(0.85, 0.95, 1.0) * core + vec3(0.25, 0.45, 1.0) * halo * 0.3) * vis * ss(2.0, 16.0, field(p));
     // 侧翼：先画偏移的暗面（厚度/景深），再画受光的上表面
     float sd = q.y < 0.0 ? -1.0 : 1.0;
     float fs = 1.0 + 0.28 * bank * sd;
@@ -395,6 +415,7 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
     float R = rcs ? 1.3 + 2.6 * age : 2.5 + 6.0 * age;
     if (dot(q, q) > R * R * 2.8) return col;
     vec2 d = p - ob.xy;
+    vis *= ss(2.0, 16.0, field(p));
     float nz = N(d + id * 37.0, 120.0).b;
     float dens = exp(-dot(d, d) / (R * R * 0.5)) * (0.35 + 1.1 * nz);
     if (rcs) return col + vec3(0.8, 0.9, 1.0) * clamp(dens, 0.0, 1.0) * pow(1.0 - age, 2.0) * 0.9 * vis;
@@ -426,11 +447,11 @@ vec3 live(vec2 p, vec4 b) {
     col = mix(col, col * vec3(0.44, 0.52, 0.82), nt * (1.0 - sp) * 0.9);            // 岩石和行星只剩冷色月光
   } else bg = vec2(bandGlow(p).x, 0.0);
   // 星星：白天稀疏、夜里满天，银河带里更密
-  float thr = mix(0.987, 0.94, nt) - 0.03 * bg.x * nt;
+  float thr = mix(0.972, 0.94, nt) - 0.03 * bg.x;
   vec3 st = starLayer(p, 6.0, thr, 1.4, 0.15 + 0.35 * nt, 0.0);
-  st += starLayer(p, 4.0, 0.93, 0.95, 0.4, 20.0) * 0.45 * nt;
-  st += flare(p, 80.0, mix(0.8, 0.55, nt), 0.4, 7.0, 0.7 + 0.5 * nt);
-  st += flare(p, 170.0, 0.55, 0.22, 70.0, 1.25) * nt;
+  st += starLayer(p, 4.0, mix(0.945, 0.9, nt) - 0.03 * bg.x, 0.95, 0.4, 20.0) * (0.4 + 0.3 * nt);
+  st += flare(p, 80.0, mix(0.93, 0.8, nt), 0.2, 7.0, 0.55 + 0.5 * nt);
+  st += flare(p, 170.0, 0.55, 0.12, 70.0, 1.25) * nt;
   col += st * sp;
   // 行星的大气光晕、绕着它的小卫星
   if (PLANET > 0.5) {
@@ -455,7 +476,9 @@ vec3 live(vec2 p, vec4 b) {
     }
   }
   // 流星
-  col += shoot(p, 6.0, 0.0, 0.0) * (0.8 + 0.2 * nt) + shoot(p, 6.0, 0.47, 20.0) * (0.3 + 0.7 * nt);
+  vec3 sh = shoot(p, 6.0, 0.0, 0.0) * (0.8 + 0.2 * nt) + shoot(p, 6.0, 0.47, 20.0) * (0.3 + 0.7 * nt);
+  if (sh.r + sh.g + sh.b > 0.002) sh *= ss(2.0, 16.0, field(p));                    // 流星不画在岩石上
+  col += sh;
   for (int i = 0; i < 48; i++) { if (i >= uObjN) break; col = thing(p, col, uObj[i]); }
   return col;
 }
@@ -517,10 +540,10 @@ vec3 live(vec2 p, vec4 b) {
     const f = () => P.traffic;
     this.puffs = []; this.pid = 0; this.clusters = [];
     this.life = makeLife([
-      { type: 0, n: () => 1 * f(), speed: 60, turn: 0.05, mode: 'any', wrap: true },
-      { type: 1, n: () => 2 * f(), speed: 30, turn: 0.8, mode: 'any', avoid: 40, wrap: true },
-      { type: 2, n: () => 2 * f(), speed: 10, turn: 0.3, mode: 'any', avoid: 30, wrap: true },
-      { type: 3, n: () => f() > 0.4 ? 1 : 0, speed: 6, turn: 0.1, mode: 'any', avoid: 70, wrap: true },
+      { type: 0, n: () => 1 * f(), speed: 60, turn: 0.05, mode: 'any', avoid: 20, lostAt: 8, wrap: true },
+      { type: 1, n: () => 2 * f(), speed: 30, turn: 0.8, mode: 'any', avoid: 40, lostAt: 16, wrap: true },
+      { type: 2, n: () => 2 * f(), speed: 10, turn: 0.3, mode: 'any', avoid: 30, lostAt: 10, wrap: true },
+      { type: 3, n: () => f() > 0.4 ? 1 : 0, speed: 6, turn: 0.1, mode: 'any', avoid: 70, lostAt: 24, wrap: true },
     ]);
   },
   onResize() { this.life.reset(); this.puffs.length = 0; },
@@ -554,7 +577,7 @@ vec3 live(vec2 p, vec4 b) {
       lo.push([g.x, g.y, ha + 8 * k, 1 + Math.min(g.vis, 1) * 0.99]);
     }
     for (const q of this.puffs) { q.age += dt / q.life; q.x += q.vx * dt; q.y += q.vy * dt; }
-    this.puffs = this.puffs.filter(q => q.age < 1);
+    this.puffs = this.puffs.filter(q => q.age < 1 && !(FB && curS(q.x, q.y) < 0));   // 烟迹不留在岩石上
     // 绕着小行星转的碎石、系着绳子的宇航员
     const extra = [];
     const nm = Math.round(2 * P.traffic);

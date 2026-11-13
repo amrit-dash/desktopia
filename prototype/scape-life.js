@@ -45,9 +45,15 @@ window.makeLife = function (species) {
     const u = usable();
     for (let i = agents.length - 1; i >= 0; i--) {
       const g = agents[i], sp = g.sp;
-      const want = !g.dead && (sp.mode === 'any' || (sp.mode === 'night' ? night > 0.5 : night <= 0.5));
-      g.vis = Math.max(0, Math.min(1, g.vis + (want ? 0.6 : -0.6) * dt));
+      const want = !g.dead && !g.lost && (sp.mode === 'any' || (sp.mode === 'night' ? night > 0.5 : night <= 0.5));
+      g.vis = Math.max(0, Math.min(1, g.vis + (want ? 0.6 : g.lost ? -2.5 : -0.6) * dt));
       if (g.dead && g.vis <= 0) { agents.splice(i, 1); continue; }
+      // 图标挪过来、脚下长出陆地 / 石头：先在原地很快淡出，再到空地里悄悄出现（不会带着尾迹压在新地形上）
+      if (g.lost && g.vis <= 0) {
+        const keep = { grp: g.grp, spd: g.spd, idx: g.idx };
+        Object.assign(g, spawn(sp, false), keep, { vis: 0, lost: false, tgt: null, panic: 0 });
+        continue;
+      }
       if (g.vis <= 0 && !want) continue;
       // 漫游
       let steer = (vnoise(t * 0.3 * (sp.wander || 1) + g.ph, g.ph, 7) - 0.5) * 2.2;
@@ -121,8 +127,8 @@ window.makeLife = function (species) {
         if (g.x < u.x0 - 120) g.x = u.x1 + 100; else if (g.x > u.x1 + 120) g.x = u.x0 - 100;
         if (g.y < u.y0 - 120) g.y = u.y1 + 100; else if (g.y > u.y1 + 120) g.y = u.y0 - 100;
       }
-      // 被困在图标场里（图标挪过来了）：慢慢淡出、换个地方
-      if (FB && sp.avoid && curS(g.x, g.y) < 0 && g.vis > 0) Object.assign(g, spawn(sp, true), { vis: 0 });
+      // 被困在图标场里（图标挪过来了）：标记为迷路，下一帧起快速淡出再换地方
+      if (FB && sp.avoid && !g.lost && g.vis > 0 && curS(g.x, g.y) < (sp.lostAt ?? 0)) g.lost = true;
     }
   }
   function objects() {

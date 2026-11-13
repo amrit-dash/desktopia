@@ -555,7 +555,9 @@ vec3 live(vec2 p, vec4 b) {
     col += vec3(0.75, 0.85, 1.0) * stl * (ice * 0.8 + (1.0 - ice) * 0.12) * on;
     // 极光的倒影
     vec3 au = aurora(p);
-    col += au * AUR * 1.05 * (ice * 0.85 + (1.0 - ice) * (0.1 + 0.5 * lum)) * on;
+    // 只在冰面上看到柔和的倒影（冰面粗糙，倒影发散），雪地上只染一点点绿光
+    float aul = dot(au, vec3(0.33));
+    col += mix(vec3(aul) * vec3(0.35, 0.9, 0.6), au, 0.55) * AUR * on * (ice * 0.42 * (0.75 + 0.25 * N(p, 18.0).g) + (1.0 - ice) * 0.05 * lum);
     // 月亮在冰面上的反光
     vec2 mp = vec2(uRes.x * 0.32, uRes.y * 0.30);
     float mr = length(p - mp);

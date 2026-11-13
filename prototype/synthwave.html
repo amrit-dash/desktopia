@@ -6,7 +6,8 @@
 <title>Desktopia · Synthwave</title>
 <!-- 合成波（自制）：霓虹网格被图标像重力井一样压弯，图标停在粉色描边的平台上；光脉冲沿网格线扩散；
      光迹摩托沿着被压弯的网格跑，光带是真实走过的折线；空地里有条纹落日和棕榈剪影，夜里有星空和环行星；
-     白天是大理石纹的蒸汽波粉蓝，夜里是深紫霓虹。网格/发光/摩托全在 live 里按压弯后的坐标现算，静态层只放落日以外的棕榈和小岛 -->
+     白天是薰衣草到蜜桃的蒸汽波日光，夜里是深紫霓虹。落日是地平线小景：半落的条纹日轮、发光地平线、透视网格地面、断续霓虹倒影，棕榈扎根在地平线上。
+     网格/发光/摩托/地平线全在 live 里现算，静态层只放棕榈剪影；光迹摩托的光带按实时场遮罩，进入图标区的摩托淡出并换位置 -->
 </head>
 <body>
 <script>
@@ -20,7 +21,7 @@ window.SCAPE = {
 #define SUN vec3(uP[2], uP[3], uP[4])
 #define PLA vec3(uP[5], uP[6], uP[7])
 const float CELL = 48.0;
-const int KSEG = 5;
+const int KSEG = 6; // 每辆车 5 段折线 + 1 个元数据（淡入淡出）
 const float TRAIL = 260.0;
 
 // 网格压弯：沿场梯度把采样点往外推，线就被拉向图标（与 JS 的 warpJS 完全一致）
@@ -72,19 +73,14 @@ vec4 scene(vec2 p) {
   float sil = 0.0;
   vec3 sun = SUN;
   float R = sun.z;
-  if (R > 1.0 && abs(p.x - sun.x) < 2.8 * R && p.y > sun.y - 2.0 * R && p.y < sun.y + 0.95 * R) {
-    vec2 c = vec2(sun.x, sun.y + 0.66 * R);
-    vec2 rr = vec2(1.75 * R * (1.0 + 0.03 * sin(p.x * 0.05)), 0.13 * R);
-    vec2 e = (p - c) / rr;
-    float k0 = length(e), k1 = length(e / rr);
-    float di = (k0 - 1.0) * k0 / max(k1, 1e-4);
-    float by = c.y - rr.y * 0.45;
+  if (R > 1.0 && abs(p.x - sun.x) < 2.8 * R && p.y > sun.y - 2.0 * R && p.y < sun.y + 0.62 * R) {
+    float by = sun.y + 0.5 * R; // 地平线 y，棕榈扎根在这条线上
     float dp = 1e3;
-    dp = min(dp, palmD(p, vec2(sun.x - 1.28 * R, by), 0.95 * R, -0.2 * R));
-    dp = min(dp, palmD(p, vec2(sun.x - 0.72 * R, by + 2.0), 0.6 * R, -0.1 * R));
-    dp = min(dp, palmD(p, vec2(sun.x + 1.1 * R, by), 1.15 * R, 0.25 * R));
-    dp = min(dp, palmD(p, vec2(sun.x + 1.5 * R, by + 2.0), 0.7 * R, 0.15 * R));
-    sil = ss(0.8, -0.8, min(di, dp));
+    dp = min(dp, palmD(p, vec2(sun.x - 1.45 * R, by + 0.5), 0.95 * R, -0.2 * R));
+    dp = min(dp, palmD(p, vec2(sun.x - 0.95 * R, by + 1.0), 0.6 * R, -0.1 * R));
+    dp = min(dp, palmD(p, vec2(sun.x + 1.15 * R, by + 0.5), 1.15 * R, 0.25 * R));
+    dp = min(dp, palmD(p, vec2(sun.x + 1.6 * R, by + 1.0), 0.7 * R, 0.15 * R));
+    sil = ss(0.8, -0.8, dp);
   }
   return vec4(sil, 0.0, 0.0, 0.0);
 }
@@ -99,9 +95,13 @@ vec4 gridAt(vec2 q) {
 vec3 shadeLine(vec3 base, vec4 g, vec3 cH, vec3 cV, float gain, float night) {
   float core = clamp(g.x + g.y, 0.0, 1.0), glow = g.z + g.w;
   vec3 lc = (cV * (g.x + g.z * 0.6) + cH * (g.y + g.w * 0.6)) / (g.x + g.y + (g.z + g.w) * 0.6 + 1e-4);
-  vec3 nc = base + lc * (core * 0.95 + glow * 0.42) * gain + vec3(1.0, 0.9, 1.0) * core * 0.16 * gain;
-  vec3 dc = mix(base, mix(lc, vec3(1.0), 0.4), clamp(glow * 0.6 * gain, 0.0, 0.85));
-  dc = mix(dc, lc, core * 0.95);
+  // 夜里光晕饱和压缩：密集处不会糊成一片
+  float gl = glow * gain * 0.34; gl = gl / (1.0 + gl * 2.2);
+  vec3 nc = base + lc * (core * 0.95 * gain + gl) + vec3(1.0, 0.9, 1.0) * core * 0.16 * gain;
+  // 白天：中等强度的热粉/青，不泛白
+  float gd = min(gain, 1.35);
+  vec3 dc = mix(base, lc, clamp(glow * 0.3 * gd, 0.0, 0.42));
+  dc = mix(dc, lc, clamp(core * 0.9 * (0.8 + 0.2 * gd), 0.0, 1.0));
   return mix(dc, nc, night);
 }
 // 摩托光带：在压弯后的网格坐标里画，沿真实走过的折线；返回 (rgb, 覆盖)，head 另算
@@ -110,11 +110,12 @@ vec4 riderAt(vec2 q, out float head) {
   for (int r = 0; r < 8; r++) {
     if (r * KSEG >= uObjN) break;
     vec4 s0 = uObj[r * KSEG];
-    if (s0.x < -9000.0 || length(q - s0.xy) > TRAIL + 30.0) continue;
+    float vz = uObj[r * KSEG + KSEG - 1].x; // 淡入淡出
+    if (vz < 0.01 || s0.x < -9000.0 || length(q - s0.xy) > TRAIL + 30.0) continue;
     int ci = r - (r / 3) * 3;
     vec3 c = ci == 0 ? vec3(0.1, 0.92, 1.0) : ci == 1 ? vec3(1.0, 0.55, 0.12) : vec3(1.0, 0.25, 0.78);
     float arc = 0.0, tr = 0.0, hl = 0.0;
-    for (int j = 0; j < KSEG; j++) {
+    for (int j = 0; j < KSEG - 1; j++) {
       vec4 sg = uObj[r * KSEG + j];
       if (sg.x < -9000.0) break;
       vec2 ba = sg.zw - sg.xy;
@@ -127,11 +128,11 @@ vec4 riderAt(vec2 q, out float head) {
       hl = max(hl, exp(-d * d / 22.0) * fade);
       arc += L;
     }
-    acc += c * (tr * 0.95 + hl * 0.5); cov = max(cov, clamp(tr + hl * 0.35, 0.0, 1.0));
+    acc += c * (tr * 0.95 + hl * 0.5) * vz; cov = max(cov, clamp(tr + hl * 0.35, 0.0, 1.0) * vz);
     vec2 dv = normalize(s0.xy - s0.zw + 1e-4);
     vec2 v = q - s0.xy; float al = dot(v, dv), ac = dot(v, vec2(-dv.y, dv.x));
-    head = max(head, (1.0 - ss(1.0, 2.2, length(vec2(max(abs(al + 1.0) - 5.0, 0.0), ac)))));
-    acc += c * exp(-dot(v, v) / 40.0) * 0.8; cov = max(cov, exp(-dot(v, v) / 40.0));
+    head = max(head, (1.0 - ss(1.0, 2.2, length(vec2(max(abs(al + 1.0) - 5.0, 0.0), ac)))) * vz);
+    acc += c * exp(-dot(v, v) / 40.0) * 0.8 * vz; cov = max(cov, exp(-dot(v, v) / 40.0) * vz);
   }
   return vec4(acc, cov);
 }
@@ -151,10 +152,13 @@ vec3 live(vec2 p, vec4 b) {
   q.x += bv * sin(p.y * 0.8 + uTime * 25.0) * 1.1;
 
   // 底色：白天是大理石纹粉蓝渐变，夜里是深紫星云
-  vec4 n1 = N(p, 420.0), n3 = N(p, 900.0);
-  vec3 db = uv.y < 0.5 ? mix(vec3(0.5, 0.76, 0.98), vec3(0.88, 0.66, 0.97), uv.y * 2.0) : mix(vec3(0.88, 0.66, 0.97), vec3(1.0, 0.6, 0.78), (uv.y - 0.5) * 2.0);
-    float vein = pow(1.0 - abs(sin(n3.r * 16.0 + n3.g * 6.0 + uv.y * 2.0)), 14.0);
-  db = mix(db, vec3(1.0, 0.97, 1.0), vein * 0.5) + (n1.b - 0.5) * vec3(0.22, 0.0, 0.14);
+  vec4 n1 = N(p, 420.0);
+  // 白天：薰衣草 -> 淡紫粉 -> 蜜桃，带一道很淡的铬面斜向反光
+  vec3 dTop = vec3(0.7, 0.66, 0.95), dMid = vec3(0.9, 0.72, 0.96), dBot = vec3(1.0, 0.74, 0.66);
+  vec3 db = uv.y < 0.5 ? mix(dTop, dMid, uv.y * 2.0) : mix(dMid, dBot, (uv.y - 0.5) * 2.0);
+  db += (n1.b - 0.5) * vec3(0.1, 0.02, 0.08);
+  float sh = pow(0.5 + 0.5 * sin((uv.x * 0.8 + uv.y * 0.55) * 7.0 + n1.r * 1.5 - 1.2), 10.0);
+  db += vec3(1.0, 0.97, 1.0) * sh * 0.07;
   vec3 nb = mix(vec3(0.05, 0.015, 0.13), vec3(0.2, 0.035, 0.28), pow(uv.y, 1.4));
   nb += vec3(0.2, 0.02, 0.22) * ss(0.5, 0.85, n1.r) * 0.55 + vec3(0.0, 0.12, 0.22) * ss(0.5, 0.9, n1.g) * 0.5 * (1.0 - uv.y);
   vec3 base = mix(db, nb, night);
@@ -191,25 +195,75 @@ vec3 live(vec2 p, vec4 b) {
     base = mix(base, pc, cover * vis);
     base = mix(base, rc * (0.5 + 0.7 * lit + 0.3), ring * (rv.y > 0.0 || cover < 0.5 ? 1.0 : 0.0) * vis * 0.85);
   }
-  // 条纹落日
+  // 条纹落日：半落在地平线后面
   vec3 sun = SUN;
+  float floorW = 0.0;
   if (sun.z > 1.0) {
     vec2 v = p - sun.xy; float r = length(v), R = sun.z;
+    float hy = sun.y + 0.5 * R;
     float t = (v.y + R) / (2.0 * R);
     float u = clamp((t - 0.42) / 0.58, 0.0, 1.0);
     float k = fract(u * 7.0), w = 0.08 + 0.52 * u;
     float vis = u <= 0.0 ? 1.0 : ss(w - 0.03, w + 0.03, k);
-    float cover = ss(R + 0.8, R - 0.8, r) * vis;
+    float fm = ss(2.0, 16.0, s); // 现算的场：地平线小景不会压在图标上
+    float cover = ss(R + 0.8, R - 0.8, r) * vis * ss(hy + 0.6, hy - 0.6, p.y) * fm;
     vec3 halo = mix(vec3(1.0, 0.85, 0.95), vec3(1.0, 0.25, 0.65), night);
-    base += halo * exp(-max(r - R, 0.0) / (R * 0.75)) * mix(0.08, 0.42, night) * ss(R * 3.2, R, r);
+    base += halo * exp(-max(r - R, 0.0) / (R * 0.75)) * mix(0.08, 0.42, night) * ss(R * 3.2, R, r) * mix(0.4, 1.0, ss(hy + 4.0, hy - 4.0, p.y)) * fm;
     base = mix(base, sunCol(clamp(t, 0.0, 1.0), night), cover);
+
+    // 地平线 + 透视网格地面 + 断续霓虹倒影
+    vec2 fv = vec2(p.x - sun.x, p.y - hy);
+    float Hf = 0.72 * R;
+    if (abs(fv.x) < 2.4 * R && fv.y > -8.0 && fv.y < Hf + 4.0) {
+      float lat = 1.0 - ss(1.5 * R, 2.2 * R, abs(fv.x));
+      float yn = clamp(fv.y / Hf, 0.0, 1.0);
+      float dep = 1.0 - ss(0.35, 1.0, yn);
+      float below = ss(-0.5, 1.5, fv.y);
+      floorW = lat * dep * below * fm;
+      vec3 pinkL = mix(vec3(1.0, 0.2, 0.62), vec3(1.0, 0.3, 0.8), night);
+      vec3 cyanL = mix(vec3(0.0, 0.62, 0.95), vec3(0.2, 0.95, 1.0), night);
+      // 地面底色：白天压深一点，夜里略带暖光
+      base = mix(base, mix(vec3(0.52, 0.38, 0.78), vec3(0.09, 0.012, 0.2), night), floorW * 0.4);
+      base += vec3(1.0, 0.35, 0.6) * exp(-max(fv.y, 0.0) / (0.2 * R)) * 0.16 * night * floorW;
+      float ym = max(fv.y, 0.0);
+      float ynm = max(yn, 0.003);
+      float mm = pow(ynm, 0.5556) * 6.0;
+      float dm = 6.0 * 0.5556 * pow(ynm, -0.4444) / Hf;
+      float dh = abs(fract(mm + 0.5) - 0.5) / dm;
+      float lh = 1.0 - ss(0.4, 1.3, dh);
+      float vl = fv.x / (ym + 0.35 * R) / 0.2;
+      float dv = abs(fract(vl + 0.5) - 0.5) * 0.2 * (ym + 0.35 * R);
+      float lv = (1.0 - ss(0.4, 1.2, dv)) * ss(0.0, 0.2, yn);
+      float li = clamp(lh + lv, 0.0, 1.0);
+      vec3 flc = (lv * cyanL + lh * pinkL) / (lv + lh + 1e-4);
+      float fi = li * floorW * 0.85;
+      base = mix(base, flc, fi * mix(0.75, 0.9, night)) + flc * fi * 0.3 * night;
+      // 日轮倒影：格线之间的水平霓虹条，越往下越窄越碎，轻微闪动
+      float kb = floor(mm);
+      float hb = hash2(vec2(kb, 7.3));
+      float cb = abs(fract(mm) - 0.5) / dm;
+      float thick = 0.9 + 2.4 * yn;
+      float bar = 1.0 - ss(thick - 0.5, thick + 0.5, cb);
+      float off = (hash2(vec2(kb, 2.1)) - 0.5) * 0.3 * R + sin(uTime * 0.7 + kb * 1.9) * 3.0;
+      float hw = R * (0.95 - 0.35 * yn) * (0.55 + 0.45 * hb) * (0.82 + 0.18 * sin(uTime * 1.4 + kb * 2.3 + hb * 6.0));
+      float bx = 1.0 - ss(hw * 0.8, hw, abs(fv.x - off));
+      float gap = step(0.25, hash2(vec2(floor((fv.x - off) / (0.26 * R)), kb + 11.0)));
+      float bi = bar * bx * gap * floorW * ss(0.0, 0.03, yn);
+      vec3 bc = sunCol(clamp(0.15 + 0.75 * yn, 0.0, 1.0), night);
+      base = mix(base, bc, bi * 0.9) + bc * bi * 0.35 * night;
+      // 地平线：一条发光短线，两端渐隐
+      float lat2 = 1.0 - ss(1.6 * R, 2.2 * R, abs(fv.x));
+      float hl = (1.0 - ss(0.4, 1.6, abs(fv.y))) * lat2 * fm;
+      vec3 hcol = mix(vec3(1.0, 0.25, 0.65), vec3(1.0, 0.35, 0.85), night);
+      base = mix(base, mix(hcol, vec3(1.0), 0.5), hl) + hcol * exp(-abs(fv.y) / 5.0) * 0.25 * lat2 * fm * mix(0.35, 1.0, night);
+    }
   }
 
   // 网格：压弯后的坐标，三色通道略错位 = 色差
   float boost = 1.0 + BEND * 1.2 * exp(-max(s, 0.0) / 70.0);
   float ph = fract((s - uTime * 55.0) / 380.0);
   float flare = exp(-ph * 9.0) * ss(1.0, 0.96, ph) * ss(0.0, 26.0, s) * exp(-max(s, 0.0) / 520.0);
-  float gain = (boost + PULSE * 2.4 * flare) * ss(-2.0, 7.0, s);
+  float gain = (boost + PULSE * 2.4 * flare) * ss(-2.0, 7.0, s) * (1.0 - 0.7 * floorW);
   vec3 cM = mix(vec3(0.98, 0.1, 0.55), vec3(1.0, 0.18, 0.8), night);
   vec3 cC = mix(vec3(0.0, 0.5, 0.95), vec3(0.1, 0.9, 1.0), night);
   vec3 cH = mix(cM, mix(vec3(0.6, 0.2, 1.0), vec3(0.7, 0.3, 1.0), night), ss(0.0, 1.0, uv.x) * 0.6);
@@ -223,6 +277,8 @@ vec3 live(vec2 p, vec4 b) {
   // 光迹摩托
   float head;
   vec4 rd = riderAt(q, head);
+  float rm = ss(2.0, 16.0, s); // 光迹在现在的图标区里消失
+  rd *= rm; head *= rm;
   vec3 dayR = mix(col, rd.rgb / max(rd.a, 0.15), clamp(rd.a * 1.05, 0.0, 1.0)) + vec3(1.0) * head * 0.4;
   vec3 nightR = col + rd.rgb * 1.25 + vec3(1.0, 0.95, 1.0) * head * 1.1;
   col = mix(dayR, nightR, night);
@@ -243,7 +299,7 @@ vec3 live(vec2 p, vec4 b) {
     vec2 tq = abs(fract(p / 22.0) - 0.5);
     float tile = (1.0 - ss(0.0, 0.05, min(tq.x, tq.y)));
     vec3 pfN = vec3(0.045, 0.015, 0.11) + vec3(0.55, 0.08, 0.42) * edgeIn * 0.5 + vec3(0.1, 0.5, 0.8) * tile * 0.07;
-    vec3 pfD = mix(mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.86, 0.96), uv.y), vec3(1.0, 0.72, 0.9), edgeIn * 0.8) - tile * vec3(0.05, 0.1, 0.02);
+    vec3 pfD = mix(mix(vec3(0.9, 0.86, 1.0), vec3(1.0, 0.88, 0.93), uv.y), vec3(1.0, 0.66, 0.86), edgeIn * 0.4) - tile * vec3(0.01, 0.02, 0.0) + vec3(1.0) * sh * 0.06;
     col = mix(col, mix(pfD, pfN, night), inside);
     float rim = 1.0 - ss(0.5, 2.0, abs(s)), rimC = 1.0 - ss(0.0, 0.9, abs(s));
     float rim2 = 1.0 - ss(0.4, 1.5, abs(s - 7.0));
@@ -297,16 +353,17 @@ vec3 live(vec2 p, vec4 b) {
     let gx = 1, gy = 1;
     for (let k = 0; k < 40; k++) {
       gx = 1 + Math.floor(Math.random() * (cols - 1)); gy = 1 + Math.floor(Math.random() * (rows - 1));
-      if (this.nodeOK(gx, gy)) break;
+      if (this.nodeOK(gx, gy)) { const [x, y] = this.screenOf(gx * C, gy * C); if (curS(x, y) > 60 || k > 30) break; }
     }
-    return { gx, gy, dir: Math.floor(Math.random() * 4), u: 0, c: i, pts: [[gx * C, gy * C]], trav: 0 };
+    return { gx, gy, dir: Math.floor(Math.random() * 4), u: 0, c: i, pts: [[gx * C, gy * C]], trav: 0, vis: 0, lost: false };
   },
   // 在 JS 里找空地放落日（带小岛和棕榈）和环行星；与着色器里的相对布局一致
   okPt(x, y, m) { return x > SAFE.l + 6 && x < W - SAFE.r - 6 && y > SAFE.t + 6 && y < H - SAFE.b - 6 && sampleArr(FB.s, x, y) > m; },
   sunFits(x, y, R) {
-    const iy = y + 0.66 * R, by = iy - 0.06 * R, m = 16;
-    const pts = [[0, 0], [R, 0], [-R, 0], [0, -R], [0, R * 0.7], [0.7 * R, -0.7 * R], [-0.7 * R, -0.7 * R], [-1.75 * R, 0.66 * R], [1.75 * R, 0.66 * R],
-      [-1.48 * R, by - y - 0.95 * R], [1.35 * R, by - y - 1.15 * R], [1.65 * R, by - y - 0.7 * R], [-1.28 * R, by - y - 0.5 * R], [1.1 * R, by - y - 0.6 * R]];
+    const m = 16, hy = 0.5 * R, fb = 1.25 * R;
+    // 日轮、地平线两端、地面四角与底边、棕榈树冠
+    const pts = [[0, 0], [R, 0], [-R, 0], [0, -R], [0.7 * R, -0.7 * R], [-0.7 * R, -0.7 * R], [0, hy], [-2 * R, hy], [2 * R, hy], [-1.2 * R, fb], [1.2 * R, fb], [0, fb],
+      [-1.65 * R, hy - 0.95 * R], [1.4 * R, hy - 1.15 * R], [1.75 * R, hy - 0.7 * R], [-1.15 * R, hy - 0.6 * R], [-2.0 * R, hy - 0.7 * R], [2.1 * R, hy - 1.0 * R]];
     return pts.every(([dx, dy]) => this.okPt(x + dx, y + dy, m));
   },
   findSpots() {
@@ -356,22 +413,28 @@ vec3 live(vec2 p, vec4 b) {
     const D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     for (let i = 0; i < this.riders.length; i++) {
       let r = this.riders[i];
-      const adv = dt * 140;
-      r.u += adv / C; r.trav += adv;
-      let dead = false;
-      while (r.u >= 1) {
-        r.u -= 1; r.gx += D[r.dir][0]; r.gy += D[r.dir][1];
-        // 路口：偶尔拐弯；前面是图标、网格被压弯后落进平台或出屏就必须拐；拐弯时记下折点
-        const opts = [r.dir, (r.dir + 1) % 4, (r.dir + 3) % 4].filter(d => this.edgeOK(r.gx, r.gy, D[d]));
-        if (!opts.length) { dead = true; break; }
-        const nd = Math.random() < 0.28 || !opts.includes(r.dir) ? opts[Math.floor(Math.random() * opts.length)] : r.dir;
-        if (nd !== r.dir) r.pts.unshift([r.gx * C, r.gy * C]);
-        r.dir = nd;
+      if (r.lost) {
+        // 被图标围住：淡出，淡光后换到空地再淡入
+        r.vis -= 2.2 * dt;
+        if (r.vis <= 0) { r = this.riders[i] = this.newRider(r.c); }
+      } else {
+        const adv = dt * 140;
+        r.u += adv / C; r.trav += adv;
+        let dead = false;
+        while (r.u >= 1) {
+          r.u -= 1; r.gx += D[r.dir][0]; r.gy += D[r.dir][1];
+          // 路口：偶尔拐弯；前面是图标、网格被压弯后落进平台或出屏就必须拐；拐弯时记下折点
+          const opts = [r.dir, (r.dir + 1) % 4, (r.dir + 3) % 4].filter(d => this.edgeOK(r.gx, r.gy, D[d]));
+          if (!opts.length) { dead = true; break; }
+          const nd = Math.random() < 0.28 || !opts.includes(r.dir) ? opts[Math.floor(Math.random() * opts.length)] : r.dir;
+          if (nd !== r.dir) r.pts.unshift([r.gx * C, r.gy * C]);
+          r.dir = nd;
+        }
+        if (!dead) { const [sx, sy] = this.screenOf((r.gx + D[r.dir][0] * r.u) * C, (r.gy + D[r.dir][1] * r.u) * C); if (curS(sx, sy) < 8) dead = true; }
+        if (dead) r.lost = true; else r.vis = Math.min(1, r.vis + 0.5 * dt);
       }
-      if (!dead) { const [sx, sy] = this.screenOf((r.gx + D[r.dir][0] * r.u) * C, (r.gy + D[r.dir][1] * r.u) * C); if (curS(sx, sy) < 8) dead = true; }
-      if (dead) { r = this.riders[i] = this.newRider(r.c); }
     }
-    // 光带 = 从车头沿走过的折线往回 TL 长；每辆车占 K 段 (x0,y0,x1,y1)，未用的段 x0=-1e4
+    // 光带 = 从车头沿走过的折线往回 TL 长；每辆车占 6 个 vec4：5 段 (x0,y0,x1,y1)（未用 x0=-1e4）+ 1 个元数据 (vis)
     const out = [];
     for (const r of this.riders) {
       let cx = (r.gx + D[r.dir][0] * r.u) * C, cy = (r.gy + D[r.dir][1] * r.u) * C;
@@ -382,6 +445,9 @@ vec3 live(vec2 p, vec4 b) {
         const L = Math.hypot(px - cx, py - cy);
         if (L < 0.01) continue;
         const t = Math.min(1, rem / L), ex = cx + (px - cx) * t, ey = cy + (py - cy) * t;
+        // 地形变了：光带走过的地方如果现在是图标区，这一段和更早的点都丢掉
+        const e = this.screenOf(ex, ey), m = this.screenOf((cx + ex) / 2, (cy + ey) / 2);
+        if (curS(e[0], e[1]) < 0 || curS(m[0], m[1]) < 0) { r.pts.length = Math.max(j, 1); used = Math.max(j - 1, 0); break; }
         segs.push([cx, cy, ex, ey]);
         rem -= L * t; used = j; cx = px; cy = py;
         if (t < 1) break;
@@ -389,6 +455,7 @@ vec3 live(vec2 p, vec4 b) {
       if (!segs.length) segs.push([cx, cy, cx - D[r.dir][0] * 1, cy - D[r.dir][1] * 1]);
       r.pts.length = Math.min(r.pts.length, Math.max(used + 2, 2));
       for (let j = 0; j < K; j++) out.push(segs[j] || [-1e4, -1e4, 0, 0]);
+      out.push([Math.max(0, r.vis), 0, 0, 0]);
     }
     this.objects = out;
   },

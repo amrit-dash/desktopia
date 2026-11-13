@@ -386,10 +386,10 @@ vec3 live(vec2 p, vec4 b) {
       vec2 lc = ob.xy + vec2(1.2 * sin(uTime * 0.8 + ph * 20.0), 0.0);
       vec2 dl = p - lc;
       float r2 = dot(dl, dl);
-      if (r2 > 130.0 * 130.0) continue;
+      if (r2 > 95.0 * 95.0) continue;
       float fl = 0.9 + 0.1 * sin(uTime * 5.0 + ph * 30.0) * sin(uTime * 2.3 + ph * 9.0);
-      float g = (exp(-r2 / 2300.0) * 0.65 + exp(-r2 / 9800.0) * 0.35) * fl * (0.85 + 0.3 * N(p, 60.0).r) * ss(130.0, 45.0, sqrt(r2));
-      nc += vec3(1.0, 0.60, 0.26) * g * (alb * 1.1 + 0.05) * 0.6;
+      float g = (exp(-r2 / 1100.0) * 0.7 + exp(-r2 / 4200.0) * 0.3) * fl * (0.85 + 0.3 * N(p, 60.0).r) * ss(95.0, 30.0, sqrt(r2));
+      nc += vec3(1.0, 0.60, 0.26) * g * (alb * 1.1 + 0.05) * 0.42;
       nc += vec3(1.0, 0.52, 0.2) * exp(-r2 / 180.0) * 0.3 * fl;
     }
     col = mix(col, nc, night);
@@ -468,7 +468,7 @@ vec3 live(vec2 p, vec4 b) {
     }
     this.trees = out;
     this.treeMap = new Map(out.map(t => [t.key, t]));
-    this.lanterns = out.filter(t => t.lan).sort((a, b) => a.lan.o - b.lan.o).slice(0, 24).map(t => t.lan);
+    this.lanterns = out.filter(t => t.lan).sort((a, b) => a.lan.o - b.lan.o).slice(0, 12).map(t => t.lan);
   },
   pickPerch(b, near) {
     const list = this.trees.filter(t => t.tips.length);
