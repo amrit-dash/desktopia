@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/desktopia-hero.svg" alt="Desktopia: clouds billowing around desktop icons, one icon gliding with its cloud, fading from day to night with fireflies" width="100%">
+  <img src="docs/images/desktopia-hero.svg" alt="Desktopia: desktop icons stay put while clouds billow and drift around them, fading from day to night with fireflies" width="100%">
 </p>
 
 <h1 align="center">Desktopia</h1>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d">
   <title id="t">Desktopia</title>
-  <desc id="d">An animated meadow seen from above. White clouds billow around desktop icons, one icon glides and its cloud follows, cloud shadows slide over the grass, and the scene fades from day to night with fireflies.</desc>
+  <desc id="d">An animated meadow seen from above. Desktop folder icons stay in place while white clouds billow, sway and reshape around them, cloud shadows slide over the grass, a small cloud drifts by, and the scene fades from day to night with fireflies.</desc>
   <defs>
     <clipPath id="frame"><rect x="0" y="0" width="1200" height="520" rx="28"/></clipPath>
     <radialGradient id="grass" cx="35%" cy="30%" r="85%">
@@ -45,19 +45,21 @@
 
     <!-- cloud shadows (slide with the clouds, offset down-right) -->
     <g fill="#4c6b32" opacity=".42" filter="url(#soft)">
-      <use href="#cloudA" transform="translate(268 238)"/>
+      <g><use href="#cloudA" transform="translate(268 238)"/>
+        <animateTransform attributeName="transform" type="translate" values="0 0;-10 6;12 -5;0 0" dur="17s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1"/></g>
       <g><use href="#cloudA" transform="translate(805 300) scale(.9)"/>
-        <animateTransform attributeName="transform" type="translate" values="0 0;-140 30;0 0" dur="16s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/></g>
+        <animateTransform attributeName="transform" type="translate" values="0 0;16 -7;-12 9;0 0" dur="14s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1"/></g>
       <g><use href="#cloudSmall" transform="translate(-120 135)"/>
         <animateTransform attributeName="transform" type="translate" values="0 0;1500 0" dur="30s" repeatCount="indefinite"/></g>
     </g>
 
     <!-- resident cloud around the left icon group -->
-    <use href="#cloudA" fill="url(#cloudFill)" transform="translate(210 170)"/>
-    <!-- the gliding icon's cloud follows it -->
+    <g><use href="#cloudA" fill="url(#cloudFill)" transform="translate(210 170)"/>
+      <animateTransform attributeName="transform" type="translate" values="0 0;-10 6;12 -5;0 0" dur="17s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1"/></g>
+    <!-- the cloud around the right icon sways and breathes; the icon itself never moves -->
     <g>
       <use href="#cloudA" fill="url(#cloudFill)" transform="translate(760 230) scale(.9)"/>
-      <animateTransform attributeName="transform" type="translate" values="0 0;-140 30;0 0" dur="16s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>
+      <animateTransform attributeName="transform" type="translate" values="0 0;16 -7;-12 9;0 0" dur="14s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1"/>
     </g>
     <!-- a little sky cloud drifting across the meadow -->
     <g fill="url(#cloudFill)"><use href="#cloudSmall" transform="translate(-160 95)"/>
@@ -67,8 +69,7 @@
     <use href="#icon" transform="translate(220 160)"/>
     <use href="#icon" transform="translate(300 160)"/>
     <use href="#icon" transform="translate(220 250)"/>
-    <g><use href="#icon" transform="translate(830 255)"/>
-      <animateTransform attributeName="transform" type="translate" values="0 0;-140 30;0 0" dur="16s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/></g>
+    <use href="#icon" transform="translate(830 255)"/>
 
     <!-- day → night: a moonlit wash fades in and out -->
     <rect width="1200" height="520" fill="url(#nightTint)" opacity="0">
