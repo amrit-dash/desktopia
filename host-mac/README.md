@@ -38,11 +38,17 @@ Desktop widgets need no permission: only window bounds are read. If tracking sto
 ## Icons, widgets and screens
 
 - **Poller:** one shared reader for every display. It reads every 0.1 s while you drag and for 2 s after a mouse-up, every 0.4 s normally (1 s with AppleScript) and every 2 s while everything is paused. It doesn't read during sleep or a user switch.
-- **Icons:** read from Finder's desktop `AXScrollArea` areas, never its menu bar or windows. Icons hidden under a Finder window keep their last known position, matched by name. With Stacks on and no Accessibility permission, only widgets are sent.
+- **Icons:** read from Finder's desktop `AXScrollArea` areas, never its menu bar or windows. With a Finder window open, Finder's accessibility list is unreliable (it drops icons, sometimes to none). So whenever the list shrinks or a Finder window is on screen, it's checked against Finder's own item list via AppleScript, at most once a second:
+  - Icons that are listed keep their exact frame, or their last frame if they haven't moved.
+  - Icons that have moved use Finder's position.
+  - Anything Finder doesn't list is ignored.
+  - The output order is fixed, so pages don't see phantom changes.
+  - With Stacks on and no Accessibility permission, only widgets are sent.
 - **Hidden icons:** "Show items" preferences plus a live check of whether Finder's icon window or WindowManager's cover is in front.
-- **Widgets:** Notification Center windows two levels above the icon layer, with alpha of at least 0.5. Drag placeholders and the lifted widget are ignored.
+- **Widgets:** Notification Center windows two levels above the icon layer, with alpha of at least 0.5. Drag placeholders and the lifted widget are ignored. A widget only counts as gone after 1.2 s (immediately while a widget is lifted), because macOS briefly removes widgets from the window list during desktop switches.
 - **Screens:** each rect goes to the display it overlaps most. Every display gets `?safe=top,right,bottom,left` from `visibleFrame` and reloads when the menu bar or Dock changes.
 - **Messages to pages:** `{t:"icons", vis, r, w}` in physical pixels, sent only when something changed.
+- **Cursor:** about 30 times a second, `NSEvent.mouseLocation` is converted to each display's page coordinates and sent as `{t:"cursor", x, y}`, only when it changes and not while paused. A display the cursor isn't on gets `-10000` once. No permission is needed.
 
 ## Pause, lock and the wallpaper picture
 

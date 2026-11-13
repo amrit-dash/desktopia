@@ -17,7 +17,15 @@ Desktopia is a private, macOS-first fork of Deskland (GPL-3.0). It's a live wall
 - **Credit:** keep crediting Deskland by BLEZZ0102 (README, `Info.plist` copyright) and keep `LICENSE`, `NOTICE`, `TRADEMARKS.md` and `THIRD_PARTY_NOTICES.md`.
 - **Paid themes:** never recreate or unhide the original author's paid Wallpaper-edition themes. Their entries stay hidden. New themes must be original, and must not use trademarked characters.
 - **Themes and translations:** keep `themes.json`, theme parameter defaults and the en/zh-CN strings consistent. User-facing text exists in English and Simplified Chinese; Mac-specific wording uses an `xxxMac` key.
-- **Theme pages must:** adapt to `icons` messages (`r` icon rects, `w` widget rects, physical pixels), honour `?safe=top,right,bottom,left`, support `settings`, `reset` and `pause`, use the pause-aware animation clock (no wall-clock jumps after a pause), support Night mode, and target 30 fps on integrated graphics.
+- **Theme pages must:**
+  - adapt to `icons` messages (`r` icon rects, `w` widget rects, physical pixels)
+  - honour `?safe=top,right,bottom,left`
+  - support `settings`, `reset` and `pause`
+  - use the pause-aware animation clock (no wall-clock jumps after a pause)
+  - support Night mode (Auto by default) and the `widgetLand` parameter (0–2×, widgets only; 0 = no widget land)
+  - accept the optional `cursor` message (`{t:"cursor", x, y}`, where `-10000` means off-screen)
+  - keep to the stable 30 fps frame grid on integrated graphics
+- **Shared engine:** `prototype/scape-core.js` (weather, time of day, cursor, `widgetLand`) serves most themes. Meadow (`meadow.html`) and Beach (`flat.html`) are standalone and implement the same contract themselves.
 - **Thumbnails** in `prototype/thumbs/` are designed by hand. Don't overwrite them unless asked.
 - **Don't commit** `host-mac/build/`, `host/bin/`, `host/lib/`, personal data, credentials or machine paths. The updater's source path is written into the built `Info.plist` only, never into the repo.
 
