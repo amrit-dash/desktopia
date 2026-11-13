@@ -13,7 +13,10 @@ const SAFE = (v => v.length === 4 && v.every(n => Number.isFinite(n) && n >= 0) 
 const CELL_W = 76, CELL_H = 100, GRID_X0 = SAFE.l + 4, GRID_Y0 = SAFE.t + 6, TASKBAR = SAFE.b;
 const WALL = QS.has('wallpaper'), PREVIEW = QS.has('preview'), DEMO = !(WALL || PREVIEW);
 const SC = window.SCAPE;
-const P = Object.assign({ sigma: 80, warp: 34, adaptive: 1, night: 0 }, SC.defaults);
+// SC.weather：在画面上叠加天气（雨、雪、雾、云影、晨昏暖光）；SC.weatherData：只要实时数据（主题自己画天气）
+// wx：0 实时 / 1 晴 / 2 多云 / 3 雨 / 4 雪 / 5 雾 / 6 大风 / 7 关闭；城市用名字 + 经纬度（设置窗口里搜索选好）
+const WXP = (SC.weather || SC.weatherData) ? { wx: 0, cityName: 'Bengaluru, India', lat: 12.97, lon: 77.59, night: 2 } : {};
+const P = Object.assign({ sigma: 80, warp: 34, adaptive: 1, night: 0 }, WXP, SC.defaults);
 const DEFAULTS = Object.assign({}, P);
 if (DEMO) for (const k in P) if (QS.has(k)) P[k] = +QS.get(k);   // 直接打开页面调试：?night=1&sigma=100
 const STEP = 5, MORPH_MS = 1800;
@@ -121,6 +124,8 @@ precision highp float;
 uniform sampler2D uNoise, uFA, uFB, uStatic;
 uniform vec2 uRes, uGrid;
 uniform float uScale, uSeed, uStep, uMix, uTime, uNight;
+uniform vec4 uWx;               // 天气：云影、雨、雪、雾（0..1，渐变）
+uniform vec2 uWx2;              // 风、晨昏暖光
 uniform vec4 uSafe;            // 上、右、下、左（CSS px）
 uniform float uP[8];           // 主题参数（SCAPE.uni 列出的键）
 uniform vec4 uObj[48];         // 小物体（SCAPE.objects）
@@ -142,6 +147,61 @@ vec3 moon(vec3 col, float n) {                                                //
   return mix(col, m, n);
 }
 `;
+const WEATHER_GLSL = `
+// ---------- 通用天气叠加：云影、雨、雪、雾、晨昏暖光 ----------
+float wxStreak(vec2 p, float layer, float spd, float len) {
+  vec2 q = p + vec2(p.y * 0.18, 0.0) + vec2(uTime * spd * 0.18, -uTime * spd);   // 斜着往下
+  float G = 34.0 - layer * 9.0;
+  vec2 c = floor(q / G), f = q - c * G;
+  float h = hash2(c + layer * 31.0);
+  if (h > 0.35) return 0.0;
+  vec2 o = vec2(hash2(c + 7.0 + layer), hash2(c + 3.0 + layer)) * G;
+  float d = segD(f, o, o + vec2(-len * 0.18, -len));
+  return (1.0 - ss(0.3, 1.0 + layer * 0.25, d)) * (0.5 + 0.5 * h / 0.35);
+}
+float wxFlake(vec2 p, float layer) {
+  float G = 46.0 - layer * 12.0, spd = 22.0 + layer * 14.0;
+  vec2 q = p + vec2(sin(uTime * 0.6 + p.y * 0.01 + layer) * 12.0 + uTime * 6.0 * uWx2.x, -uTime * spd);
+  vec2 c = floor(q / G), f = q - c * G;
+  if (hash2(c + layer * 17.0) > 0.42) return 0.0;
+  vec2 o = (0.2 + 0.6 * vec2(hash2(c + 5.0 + layer), hash2(c + 9.0 + layer))) * G;
+  float r = 1.2 + layer * 0.9;
+  return ss(r + 0.9, r - 0.6, length((f - o) * vec2(1.0, 0.75)));
+}
+vec3 weatherFx(vec2 p, vec3 col) {
+  float day = 1.0 - uNight;
+  // 云影：大片柔和的暗块，随风慢慢飘
+  if (uWx.x > 0.001) {
+    vec2 q = p * 0.45 + vec2(uTime * (6.0 + 18.0 * uWx2.x), uTime * 2.0);
+    float cs = ss(0.45, 0.72, N(q, 1500.0).r * 0.7 + N(q + 37.0, 520.0).g * 0.3);
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(col, mix(col, vec3(lum), 0.25) * 0.93, uWx.x * 0.6);          // 阴天整体发灰
+    col *= 1.0 - cs * 0.22 * uWx.x * day;
+  }
+  // 雨：画面变暗变冷，几层斜着的雨丝
+  if (uWx.y > 0.001) {
+    col = mix(col, col * vec3(0.80, 0.85, 0.92), uWx.y * 0.6);
+    float r = wxStreak(p, 0.0, 520.0, 16.0) + wxStreak(p, 1.0, 640.0, 22.0) * 0.8 + wxStreak(p, 2.0, 760.0, 30.0) * 0.6;
+    col = mix(col, vec3(0.80, 0.86, 0.95) * (0.55 + 0.45 * day), clamp(r, 0.0, 1.0) * 0.32 * uWx.y);
+  }
+  // 雪：三层大小不同、轻轻摆动的雪花
+  if (uWx.z > 0.001) {
+    float sf = wxFlake(p, 0.0) * 0.6 + wxFlake(p, 1.0) * 0.8 + wxFlake(p, 2.0);
+    col = mix(col, col * 1.04 + 0.03, uWx.z * 0.4);
+    col = mix(col, vec3(0.97, 0.98, 1.0) * (0.6 + 0.4 * day), clamp(sf, 0.0, 1.0) * 0.85 * uWx.z);
+  }
+  // 雾：贴地的雾带慢慢漂
+  if (uWx.w > 0.001) {
+    vec2 q = p * 0.35 + vec2(uTime * 5.0, 0.0);
+    float f = ss(0.3, 0.75, N(q, 1300.0).b * 0.7 + N(q * 1.7 + 11.0, 600.0).r * 0.3);
+    vec3 fogc = mix(vec3(0.86, 0.89, 0.91), vec3(0.16, 0.19, 0.25), uNight);
+    col = mix(col, fogc, uWx.w * (0.16 + 0.34 * f));
+  }
+  // 日出日落：暖色的低角度光
+  col = mix(col, col * vec3(1.14, 0.93, 0.76) + vec3(0.03, 0.012, 0.0), uWx2.y * 0.45 * day);
+  return col;
+}
+`;
 const MAIN = `
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
@@ -149,7 +209,11 @@ void main() {
   o = scene(p);
 #else
   vec4 b = texelFetch(uStatic, ivec2(gl_FragCoord.xy), 0);
-  o = vec4(live(p, b), 1.0);
+  vec3 lc = live(p, b);
+#ifdef SCAPE_WEATHER
+  lc = weatherFx(p, lc);
+#endif
+  o = vec4(lc, 1.0);
 #endif
 }`;
 
@@ -162,7 +226,7 @@ function program(defs) {
   };
   const p = gl.createProgram();
   gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
-  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, '#version 300 es\n' + defs + PRELUDE + SC.glsl + MAIN));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, '#version 300 es\n' + defs + PRELUDE + SC.glsl + (SC.weather ? WEATHER_GLSL : '') + MAIN));
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
   const U = {};
@@ -170,7 +234,7 @@ function program(defs) {
   for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
   return { p, U };
 }
-const PS = program('#define STATIC_PASS\n'), PL = program('');
+const PS = program('#define STATIC_PASS\n'), PL = program(SC.weather ? '#define SCAPE_WEATHER\n' : '');
 gl.bindVertexArray(gl.createVertexArray());
 
 let noiseTex = null;
@@ -275,12 +339,59 @@ function resize() {
   buildNoise(); allocField(); cacheOK = false;
 }
 let nightCur = -1, nightNow = 0;
+const sstep = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+// ---------- 实时天气（Open-Meteo，只发送所选城市的经纬度）----------
+const WX = { code: 0, cloud: 0, wind: 0, rise: 6.3, set: 18.1, off: null, at: 0, key: '', busy: false, ok: false };
+function wxFetch() {
+  if (!(SC.weather || SC.weatherData) || WX.busy) return;
+  const key = (+P.lat).toFixed(2) + ',' + (+P.lon).toFixed(2), now = Date.now();
+  if (key === WX.key && now - WX.at < 20 * 60 * 1000) return;
+  WX.busy = true;
+  fetch(`https://api.open-meteo.com/v1/forecast?latitude=${(+P.lat).toFixed(3)}&longitude=${(+P.lon).toFixed(3)}&current=weather_code,wind_speed_10m,cloud_cover&daily=sunrise,sunset&timezone=auto&forecast_days=1`)
+    .then(r => r.json()).then(j => {
+      const c = j.current.weather_code, wind = j.current.wind_speed_10m;
+      let w = 1;                                                            // 晴
+      if (c === 2 || c === 3) w = 2;                                        // 多云
+      if (c === 45 || c === 48) w = 5;                                      // 雾
+      if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) w = 3;    // 雨（含雷雨）
+      if ((c >= 71 && c <= 77) || c === 85 || c === 86) w = 4;              // 雪
+      if ((w === 1 || w === 2) && wind > 30) w = 6;                         // 大风
+      const hm = s => { const t = s.split('T')[1].split(':'); return +t[0] + t[1] / 60; };
+      Object.assign(WX, { code: w, cloud: (j.current.cloud_cover || 0) / 100, wind, rise: hm(j.daily.sunrise[0]), set: hm(j.daily.sunset[0]), off: j.utc_offset_seconds, at: Date.now(), key, ok: true });
+    }).catch(() => { WX.at = Date.now() - 15 * 60 * 1000; WX.key = key; })   // 失败：5 分钟后再试
+    .finally(() => { WX.busy = false; });
+}
+// 城市当地时间（小时，0-24）：有实时数据就按城市时区算，否则用本机时间
+function cityHour() {
+  const d = new Date();
+  if (WX.off != null) { const u = d.getUTCHours() + d.getUTCMinutes() / 60 + WX.off / 3600; return ((u % 24) + 24) % 24; }
+  return d.getHours() + d.getMinutes() / 60;
+}
+// 当前生效的天气：0 无 / 1 晴 / 2 多云 / 3 雨 / 4 雪 / 5 雾 / 6 大风
+function wxNow() {
+  if (!(SC.weather || SC.weatherData)) return 0;
+  if (P.wx === 7) return 0;
+  if (P.wx === 0) return WX.ok ? WX.code : 1;
+  return P.wx;
+}
+function goldNow() {                                                       // 日出日落前后的暖光 0..1
+  if (!(SC.weather || SC.weatherData) || P.wx === 7) return 0;
+  const h = cityHour(), b = (c, r) => Math.max(0, 1 - Math.abs(h - c) / r);
+  return Math.max(b(WX.rise + 0.4, 1.1), b(WX.set - 0.3, 1.2));
+}
 function nightTarget() {
   if (P.night === 1) return 1;
   if (P.night !== 2) return 0;
-  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
-  const s = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
-  return Math.max(s(18.5, 20, h), 1 - s(5, 6.5, h));
+  const h = cityHour();
+  return Math.max(sstep(WX.set + 0.1, WX.set + 1.4, h), 1 - sstep(WX.rise - 1.2, WX.rise + 0.2, h));   // 按日出日落（没有数据时约 6:18 / 18:06）
+}
+const wxCur = { cloud: 0, rain: 0, snow: 0, fog: 0, wind: 0, gold: 0 };
+function wxStep(dt) {
+  const w = wxNow(), k = wxCur.init ? Math.min(1, dt * 0.25) : 1;        // 天气变化时慢慢过渡（约 10 秒）；刚打开时直接到位
+  wxCur.init = true;
+  const tg = { cloud: w === 2 ? 0.55 + 0.45 * WX.cloud : w === 3 ? 0.9 : w === 4 ? 0.7 : w === 5 ? 0.4 : w === 6 ? 0.4 : 0,
+    rain: w === 3 ? 1 : 0, snow: w === 4 ? 1 : 0, fog: w === 5 ? 1 : 0, wind: w === 6 ? 1 : w === 3 ? 0.4 : 0, gold: goldNow() };
+  for (const key in tg) wxCur[key] += (tg[key] - wxCur[key]) * k;
 }
 const T0 = performance.now();
 let lastT = 0, paused = false, frameN = 0, lastDraw = 0;
@@ -299,6 +410,8 @@ function setUniforms({ U }, now, live) {
   gl.uniform1f(U.uMix, curMix);
   gl.uniform1f(U.uTime, (now - T0) / 1000);
   gl.uniform1f(U.uNight, nightNow);
+  if (U.uWx) gl.uniform4f(U.uWx, wxCur.cloud, wxCur.rain, wxCur.snow, wxCur.fog);
+  if (U.uWx2) gl.uniform2f(U.uWx2, wxCur.wind, wxCur.gold);
   gl.uniform4f(U.uSafe, SAFE.t, SAFE.r, SAFE.b, SAFE.l);
   if (U.uP) gl.uniform1fv(U.uP, (SC.uni || []).map(k => +P[k] || 0).concat([0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8));
   if (U.uObj) {
@@ -336,6 +449,8 @@ function frame(now) {
   lastT = now; frameN++;
   const e = Math.min(Math.max((now - morphT0) / morphDur, 0), 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
+  if ((SC.weather || SC.weatherData) && frameN % 60 === 1) wxFetch();
+  wxStep(dt);
   if (SC.step) SC.step(dt, (now - T0) / 1000);
   draw(now);
 }
@@ -350,6 +465,8 @@ function applySettings(v) {
     if (k === 'seed' || !(k in DEFAULTS) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     if (k === 'night' && ![0, 1, 2].includes(v[k])) continue;
     if (k === 'adaptive' && v[k] !== 0 && v[k] !== 1) continue;
+    if ((k === 'lat' || k === 'lon') && !Number.isFinite(v[k])) continue;
+    if (k === 'lat' || k === 'lon' || k === 'wx') WX.at = 0;
     P[k] = v[k]; any = true;
     if (k === 'adaptive') adaptiveChanged = true;
     if (k === 'sigma' || k === 'warp' || (SC.fieldKeys || []).includes(k)) field = true;
@@ -411,6 +528,7 @@ addEventListener('resize', () => {
   resizeT = setTimeout(() => { resize(); if (DEMO) demoLayout(); refresh(); if (SC.onResize) SC.onResize(); }, 100);
 });
 
+window.SCAPE_WX = WX; window.SCAPE_WXNOW = wxNow; window.SCAPE_CITYHOUR = cityHour;
 window.__dbg = {
   P, get icons() { return icons; }, commit, refresh,
   bench() {

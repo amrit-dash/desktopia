@@ -22,7 +22,8 @@ function spawnDeer() {
 window.SCAPE = {
   bg: '#1f3a22',
   // season / weather 的最后一项是「自动」：季节按日历（南半球城市反过来），天气按所选城市的实时天气（Open-Meteo，只发送城市坐标）
-  defaults: { sigma: 76, warp: 40, season: 6, weather: 6, city: 0, density: 0.85, wildlife: 3, night: 2 },
+  weatherData: true,             // 实时天气 / 城市 / 日出日落由 scape-core.js 提供；天气效果由本主题自己画
+  defaults: { sigma: 76, warp: 40, season: 6, weather: 6, density: 0.85, wildlife: 3, night: 2 },
   uni: ['_s', '_w', 'density', '_gold'],
   glsl: `
 const float G = 32.0;                    // 树的网格
@@ -716,45 +717,40 @@ vec3 live(vec2 p, vec4 b) {
 }
 `,
   // ---------- 自动季节 / 实时天气 / 晨昏 ----------
-  CITIES: [[12.97, 77.59], [19.08, 72.88], [28.61, 77.21], [1.35, 103.82], [-33.87, 151.21], [51.51, -0.13], [40.71, -74.01], [37.77, -122.42], [35.68, 139.69]],
-  live: { wx: 0, at: 0, city: -1, busy: false },
+  // 自动季节：温带按日历；热带城市（|纬度| < 23.5°，比如印度）按当地气候换一套：
+  //   1 月松林（凉季）、2-3 月花季（樱花）、4-5 月夏、6-9 月季风（春天般的新绿，配合实时降雨）、10-11 月秋色、12 月松林
+  // 南半球城市整体错开半年。季节巡游：每 4 小时换一个季节，所有季节都能看到
   autoSeason() {
-    const d = new Date(), city = this.CITIES[P.city] || this.CITIES[0];
+    const d = new Date(), lat = +P.lat || 0;
     let m = d.getMonth(), day = d.getDate();
-    if (city[0] < 0) m = (m + 6) % 12;                          // 南半球：季节反过来
-    const md = m * 100 + day;                                     // 0 月 = 一月
-    if (md < 200 || m === 11) return 5;                           // 12-2 月：冬雪
-    if (md >= 225 && md < 315) return 4;                          // 3 月底到 4 月中：樱花
-    if (m >= 2 && m <= 4) return 1;                               // 春
-    if (m >= 5 && m <= 7) return 2;                               // 夏
-    return 3;                                                     // 9-11 月：秋
+    if (lat < 0) m = (m + 6) % 12;
+    if (Math.abs(lat) < 23.5) {
+      if (m === 0 || m === 11) return 0;
+      if (m === 1 || m === 2) return 4;
+      if (m === 3 || m === 4) return 2;
+      if (m >= 5 && m <= 8) return 1;
+      return 3;
+    }
+    const md = m * 100 + day;
+    if (md < 200 || m === 11) return 5;
+    if (md >= 225 && md < 315) return 4;
+    if (m >= 2 && m <= 4) return 1;
+    if (m >= 5 && m <= 7) return 2;
+    return 3;
   },
-  fetchWeather() {
-    const L = this.live, now = Date.now();
-    if (L.busy || (L.city === P.city && now - L.at < 20 * 60 * 1000)) return;
-    const c = this.CITIES[P.city] || this.CITIES[0];
-    L.busy = true;
-    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c[0]}&longitude=${c[1]}&current=weather_code,wind_speed_10m`)
-      .then(r => r.json()).then(j => {
-        const code = j.current.weather_code, wind = j.current.wind_speed_10m;
-        let w = 0;                                                // 晴
-        if (code >= 2 && code <= 3) w = 1;                        // 多云
-        if (code === 45 || code === 48) w = 4;                    // 雾
-        if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95) w = 2;   // 雨（含雷雨）
-        if ((code >= 71 && code <= 77) || code === 85 || code === 86) w = 3;                 // 雪
-        if ((w === 0 || w === 1) && wind > 30) w = 5;             // 大风
-        L.wx = w; L.at = Date.now(); L.city = P.city;
-      }).catch(() => { L.at = Date.now() - 15 * 60 * 1000; })    // 失败：5 分钟后再试，先沿用上次的天气
-      .finally(() => { L.busy = false; });
+  tourSeason() {
+    const order = [1, 4, 2, 3, 5, 0];
+    return order[Math.floor(Date.now() / (4 * 3600 * 1000)) % order.length];
   },
   dyn(t) {
     if (this._dynT && t - this._dynT < 2) return; this._dynT = t;
-    if (P.weather >= 6) this.fetchWeather();
-    const s = P.season >= 6 ? this.autoSeason() : P.season;
-    const w = P.weather >= 6 ? this.live.wx : P.weather;
-    const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+    const s = P.season === 6 ? this.autoSeason() : P.season === 7 ? this.tourSeason() : P.season;
+    const live = typeof SCAPE_WXNOW === 'function' ? SCAPE_WXNOW() : 1;          // 1 晴 2 多云 3 雨 4 雪 5 雾 6 大风
+    const w = P.weather >= 6 ? [0, 0, 1, 2, 3, 4, 5][live] : P.weather;
+    const X = window.SCAPE_WX || { rise: 6.3, set: 18.1 };
+    const h = typeof SCAPE_CITYHOUR === 'function' ? SCAPE_CITYHOUR() : new Date().getHours();
     const bump = (c, r) => Math.max(0, 1 - Math.abs(h - c) / r);
-    const gold = Math.max(bump(6.6, 1.1), bump(17.9, 1.2));
+    const gold = Math.max(bump(X.rise + 0.4, 1.1), bump(X.set - 0.3, 1.2));
     if (s !== P._s || w !== P._w) { P._s = s; P._w = w; cacheOK = false; }
     P._gold = gold;
   },

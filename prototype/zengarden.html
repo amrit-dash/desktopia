@@ -11,6 +11,7 @@
 <script>
 const angD = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 window.SCAPE = {
+  weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
   bg: '#cfc7b4',
   defaults: { sigma: 70, warp: 30, rake: 9, isle: 58, stones: 0.55, shade: 0.6, leaves: 8, bird: 1 },
   uni: ['sigma', 'rake', 'isle', 'stones', 'shade'],
