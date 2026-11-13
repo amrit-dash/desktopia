@@ -623,6 +623,115 @@ vec3 creature3(vec2 p, vec3 col, vec4 ob, vec4 ob2, float n, float vis, float vr
   return mix(col, lit, cov * vis);
 }
 
+// ---- 小鱼（银鱼群 / 夜里的灯笼鱼）：便宜的 3D 模型，包围盒很紧、步数很少 ----
+float g3Amp = 0.0;
+float gPit = 0.0;
+float sf3(vec3 p) {
+  vec3 b = p;
+  b.z -= sin(g3Ph + p.x * 0.21) * g3Amp * ss(0.0, -13.5, p.x);          // 身体的横向行波，越靠尾越大
+  float d = sdEll(b, vec3(9.0, 3.1, 2.0));
+  vec2 qd = vec2(b.x, -b.y);
+  d = min(d, ext(min(tri(qd, vec2(-7.0, -0.6), vec2(-7.0, 0.6), vec2(-13.5, -4.2)), tri(qd, vec2(-7.0, -0.6), vec2(-7.0, 0.6), vec2(-13.5, 4.2))), b.z, 0.25));   // 分叉的尾
+  d = min(d, ext(tri(qd, vec2(2.0, -2.7), vec2(-3.0, -2.7), vec2(-1.2, -5.4)), b.z, 0.25));                    // 背鳍
+  d = min(d, ext(tri(qd, vec2(0.5, 2.5), vec2(-2.5, 2.6), vec2(-3.0, 5.0)), abs(b.z) - 1.0, 0.22));            // 腹鳍
+  return d;
+}
+vec3 smallFish3(vec2 p, vec3 col, vec4 ob, float n, float vis, float vr, float st, float type, inout float glow) {
+  bool lan = type > 3.5;
+  float S = lan ? (1.15 + 0.025 * vr) * 0.833 : 1.25 + 0.03 * vr;
+  vec2 d0 = p - ob.xy;
+  vec3 gc = mod(vr, 2.0) < 1.0 ? vec3(0.25, 0.95, 1.0) : vec3(0.40, 1.0, 0.62);
+  float pan = step(0.5, st);
+  vec3 c = col;
+  if (lan) {                                       // 灯笼鱼周围的光晕：受惊时炸亮
+    float halo = exp(-dot(d0, d0) / (pan > 0.5 ? 480.0 : 110.0));
+    c += gc * halo * (0.20 + 0.5 * pan) * vis;
+    glow += halo * (0.25 + 0.6 * pan) * vis;
+  }
+  float cy = cos(ob.z), sy = sin(ob.z), cp = cos(gPit), sp = sin(gPit);
+  float rl = 0.35 * sy + 0.08 * sin(uTime * 1.3 + vr);                // 转身时压弯一点
+  float cr = cos(rl), sr = sin(rl);
+  mat3 R = mat3(cy, 0.0, sy, 0.0, 1.0, 0.0, -sy, 0.0, cy) * mat3(cp, sp, 0.0, -sp, cp, 0.0, 0.0, 0.0, 1.0) * mat3(1.0, 0.0, 0.0, 0.0, cr, sr, 0.0, -sr, cr);
+  mat3 Rt = transpose(R);
+  float ca = cos(CAMT), sa = sin(CAMT);
+  vec3 dW = vec3(0.0, -sa, -ca);
+  vec2 s = d0;
+  g3Ph = strideP(ob, 0.12, 0.8, vr * 0.8);
+  g3Amp = (lan ? 0.9 : 1.0) + 0.5 * st;
+  vec3 roW = vec3(s.x, -s.y * ca, s.y * sa) - dW * 60.0;
+  vec3 lo = Rt * roW / S;
+  vec3 ld = Rt * dW;
+  ld = mix(ld, vec3(1e-4), step(abs(ld), vec3(1e-4)));
+  vec3 inv = 1.0 / ld;
+  vec3 bmin = vec3(-15.0, -6.5, -4.5), bmax = vec3(10.5, 6.5, 4.5);
+  vec3 t0 = (bmin - lo) * inv, t1 = (bmax - lo) * inv;
+  vec3 tmn = min(t0, t1), tmx = max(t0, t1);
+  float tn = max(tmn.x, max(tmn.y, tmn.z)), tf = min(tmx.x, min(tmx.y, tmx.z));
+  vec3 res = c;
+  if (tf >= tn && tf >= 0.0) {
+    float t = max(tn, 0.0), dmin = 1e9;
+    vec3 pm = lo + ld * t;
+    bool hit = false;
+    float eps = 0.3 / S;
+    for (int i = 0; i < 20; i++) {
+      vec3 q3 = lo + ld * t;
+      float d = sf3(q3);
+      if (d < dmin) { dmin = d; pm = q3; }
+      if (d < eps) { hit = true; pm = q3; break; }
+      t += max(d * 0.7, 0.06);
+      if (t > tf) break;
+    }
+    float cov = hit ? 1.0 : ss(1.4, 0.0, dmin * S);
+    if (cov > 0.01) {
+      vec2 kk = vec2(1.0, -1.0) * 0.3;
+      vec3 nL = normalize(kk.xyy * sf3(pm + kk.xyy) + kk.yyx * sf3(pm + kk.yyx) + kk.yxy * sf3(pm + kk.yxy) + kk.xxx * sf3(pm + kk.xxx));
+      vec3 nW = R * nL;
+      vec3 Ldir = normalize(vec3(-0.30, 0.85, 0.42));
+      vec3 Vw = -dW;
+      float sky = 0.5 + 0.5 * nW.y;
+      float wrap = 0.5 + 0.5 * dot(nW, Ldir);
+      float dayL = 1.0 - n * 0.9;
+      vec3 wt = vec3(0.07, 0.27, 0.52) * (1.0 - 0.9 * n);
+      float finM = ss(0.2, 1.1, sdEll(pm, vec3(9.0, 3.1, 2.0)));
+      vec3 alb, emis = vec3(0.0);
+      float sMask = 0.0;
+      if (!lan) {
+        // 银色的鱼：背深蓝灰、身侧银、腹白（按世界朝上的方向分，自然过渡）；转身时侧面一闪
+        vec3 sil = vec3(0.68, 0.79, 0.88);
+        alb = mix(mix(sil, vec3(0.13, 0.27, 0.43), ss(0.15, 0.75, nW.y)), vec3(0.95, 0.97, 0.99), ss(-0.1, -0.6, nW.y));
+        alb += vec3(0.08) * ss(0.7, 0.0, abs(pm.y + 0.2)) * ss(-8.0, 4.0, pm.x);
+        float fl = pow(0.5 + 0.5 * sin(ob.z * 2.6 + vr * 1.3 + uTime * (0.5 + 0.05 * vr)), 6.0) + 0.7 * pow(0.5 + 0.5 * sin(uTime * (1.3 + 0.11 * vr) + vr * 2.1 + pm.x * 0.5), 14.0) + pan * 0.6 * (0.5 + 0.5 * sin(uTime * 8.0 + vr * 2.0));
+        alb = mix(alb, vec3(1.1, 1.18, 1.25), clamp(fl, 0.0, 1.0) * 0.5 * ss(3.2, -0.5, pm.y));
+        alb = mix(alb, vec3(0.30, 0.42, 0.55), finM * 0.7);
+        sMask = 0.5 * (1.0 - finM);
+      } else {
+        alb = vec3(0.04, 0.055, 0.10) + gc * 0.45 * pan;
+        // 腹侧一排发光点（身体两侧都有），受惊时整条炸亮
+        float g = 0.0;
+        for (int k = -2; k <= 2; k++) {
+          vec2 dp = vec2(pm.x - float(k) * 2.6, pm.y + 1.5);
+          g += exp(-dot(dp, dp) / 0.45) * (0.55 + 0.45 * sin(uTime * 5.0 + float(k) * 2.3 + vr));
+        }
+        g *= ss(0.3, 0.7, abs(nL.z));
+        vec2 ep = vec2(pm.x - 5.5, pm.y - 0.4);
+        emis = gc * (g * (1.8 + 2.0 * pan) + exp(-dot(ep, ep) / 0.5) * 0.9 * ss(0.3, 0.7, abs(nL.z)));
+      }
+      alb = mix(alb, vec3(0.03), ss(1.0, 0.55, length(pm - vec3(6.0, 0.5, 1.7 * (pm.z < 0.0 ? -1.0 : 1.0)))));   // 眼睛
+      alb *= 0.9 + 0.14 * N(pm.xy * 1.3 + pm.z, 9.0).g;                                                        // 细小的斑驳
+      float spec = pow(max(dot(nW, normalize(Ldir + Vw)), 0.0), 10.0);
+      vec3 lit = alb * (0.46 + 0.22 * sky + 0.42 * wrap) * (1.05 - 0.35 * p.y / uRes.y) * dayL;
+      lit += vec3(0.75, 0.88, 0.95) * spec * sMask * 0.2 * dayL;
+      lit *= mix(vec3(1.0), vec3(0.6, 0.78, 1.15), n);
+      lit += wt * pow(1.0 - clamp(dot(nW, Vw), 0.0, 1.0), 3.0) * (lan ? 0.35 : 0.12);
+      lit *= mix(vec3(1.0), vec3(0.80, 0.93, 1.02), dayL);
+      lit = mix(lit, wt, 0.12) + emis;
+      cov *= 1.0 - 0.35 * finM;                                                                                // 鳍半透明
+      res = mix(c, lit, cov * vis);
+    }
+  }
+  return res;
+}
+
 vec3 creature(vec2 p, vec3 col, vec4 ob, vec4 ob2, float n, inout float glow) {
   float type = floor(ob.w);
   if (type > 8.5) { if (type > 9.5) return col; return vent(p, col, ob, n, glow); }
@@ -637,50 +746,13 @@ vec3 creature(vec2 p, vec3 col, vec4 ob, vec4 ob2, float n, inout float glow) {
   // 小数部分里塞了 17 位：可见度 6 位、转身宽度 5 位、张嘴程度 6 位
   float code = floor(fract(ob.w) / 0.99 * 131072.0);
   float vis = mod(code, 64.0) / 63.0;
-  gYaw = max(mod(floor(code / 64.0), 32.0) / 31.0, 0.12);
+  gPit = (mod(floor(code / 64.0), 32.0) / 31.0 - 0.5) * 1.2;
   float gp = floor(code / 2048.0) / 63.0;
   if (vis <= 0.0) return col;
+  if (type < 0.5 || (type > 3.5 && type < 4.5)) return smallFish3(p, col, ob, n, vis, vr, st, type, glow);
   if ((type > 0.5 && type < 3.5) || (type > 5.5 && type < 7.5)) return creature3(p, col, ob, ob2, n, vis, vr, gp, type, glow);
 
-  if (type < 0.5) {                              // 银色的鱼（鱼群里的一条）：转身时侧面反光，被追时拼命摆尾
-    float fsz = 1.25 + 0.03 * vr;                // 个体大小不一
-    vec2 q = local(p, ob, 1.1 + 0.8 * st, strideP(ob, 0.12, 0.8, vr * 0.8), 14.0) / fsz;
-    if (abs(q.x) > 14.5 || abs(q.y) > 6.5) return col;
-    float body = (length(vec2(q.x * gYaw / max(9.0 * gYaw, 3.4), q.y / 3.1)) - 1.0) * 3.1;   // 迎面时是小圆头，不是一条线
-    float tail = min(tri(q, vec2(-7.0, -0.6), vec2(-7.0, 0.6), vec2(-13.5, -4.2)), tri(q, vec2(-7.0, -0.6), vec2(-7.0, 0.6), vec2(-13.5, 4.2)));
-    float fins = min(tri(q, vec2(2.0, -2.7), vec2(-3.0, -2.7), vec2(-1.2, -5.4)), tri(q, vec2(0.5, 2.5), vec2(-2.5, 2.6), vec2(-3.0, 5.0)));
-    float d = min(min(body, tail), fins) * fsz;
-    if (d > 1.0) return col;
-    vec3 fc = mix(vec3(0.13, 0.27, 0.43), vec3(0.68, 0.79, 0.88), ss(-3.0, -0.6, q.y));
-    fc = mix(fc, vec3(0.95, 0.97, 0.99), ss(0.2, 2.6, q.y));
-    fc += vec3(0.10) * ss(0.7, 0.0, abs(q.y + 0.2)) * ss(-8.0, 4.0, q.x);
-    float fl = pow(0.5 + 0.5 * sin(ob.z * 2.6 + vr * 1.3 + uTime * (0.5 + 0.05 * vr)), 6.0)
-             + 0.7 * pow(0.5 + 0.5 * sin(uTime * (1.3 + 0.11 * vr) + vr * 2.1 + q.x * 0.5), 14.0)
-             + step(0.5, st) * 0.6 * (0.5 + 0.5 * sin(uTime * 8.0 + vr * 2.0));
-    fc = mix(fc, vec3(1.25, 1.32, 1.4), clamp(fl, 0.0, 1.0) * 0.75 * ss(-3.2, 0.5, q.y));
-    fc = mix(fc, vec3(0.30, 0.42, 0.55), ss(0.2, -0.4, min(tail, fins) * 1.0) * 0.7);
-    fc = mix(fc, vec3(0.04), ss(0.85, 0.4, length(q - vec2(6.0, -0.5))));
-    return mix(col, fc, ss(0.6, -0.6, d) * vis * 0.95);
-  } else if (type < 4.5) {                       // 发光的小鱼（夜里的猎物）：腹部一排发光点，受惊时整条炸亮
-    vec2 q = local(p, ob, 0.9 + 0.8 * st, strideP(ob, 0.12, 0.8, vr * 0.8), 12.0) / (1.15 + 0.025 * vr);
-    float pan = step(0.5, st);
-    vec3 gc = mod(vr, 2.0) < 1.0 ? vec3(0.25, 0.95, 1.0) : vec3(0.40, 1.0, 0.62);
-    float halo = exp(-dot(d0, d0) / (pan > 0.5 ? 480.0 : 110.0));
-    vec3 c = col + gc * halo * (0.20 + 0.5 * pan) * vis;
-    glow += halo * (0.25 + 0.6 * pan) * vis;
-    if (abs(q.x) < 12.0 && abs(q.y) < 6.0) {
-      float body = (length(vec2(q.x * gYaw / max(7.5 * gYaw, 2.9), q.y / 2.7)) - 1.0) * 2.7;
-      float tail = min(tri(q, vec2(-6.0, -0.5), vec2(-6.0, 0.5), vec2(-11.0, -3.6)), tri(q, vec2(-6.0, -0.5), vec2(-6.0, 0.5), vec2(-11.0, 3.6)));
-      float d = min(body, tail) * 1.3;
-      c = mix(c, vec3(0.025, 0.035, 0.07) + gc * 0.45 * pan, ss(0.5, -0.5, d) * vis);
-      float cell = clamp(floor(q.x / 2.6 + 0.5), -2.0, 2.0);
-      vec2 dp = q - vec2(cell * 2.6, 1.5);
-      float g = exp(-dot(dp, dp) / 0.45) * (0.55 + 0.45 * sin(uTime * 5.0 + cell * 2.3 + vr));
-      c += gc * g * (1.8 + 2.0 * pan) * vis;
-      c += gc * exp(-dot(q - vec2(5.5, -0.4), q - vec2(5.5, -0.4)) / 0.5) * 0.9 * vis;
-    }
-    return c;
-  } else if (type < 5.5) {                       // 深海水母：钟形伞边缘发光，生殖腺环，口腕和细触手，荧光沿触手往下传
+  if (type < 5.5) {                       // 深海水母：钟形伞边缘发光，生殖腺环，口腕和细触手，荧光沿触手往下传
     vec2 q = d0;
     float pulse = 0.5 + 0.5 * sin(uTime * 1.3 + vr * 0.9);
     float bw = 27.0 * (0.86 + 0.14 * pulse), bh = 19.0 * (1.12 - 0.22 * pulse);
@@ -878,7 +950,12 @@ vec3 live(vec2 p, vec4 b) {
       let st = 0;
       if (ty === 3 || ty === 6) st = g.st === 1 ? 1 : g.st === 2 ? 2 : 0;
       else if (ty === 0 || ty === 4) st = g.panic > 0.7 ? 2 : g.panic > 0 ? 1 : 0;
-      const yq = Math.round(Math.min(1, g.fx === undefined ? 1 : g.fx) * 31);
+      let yq = 16, hz = h;
+      if (ty === 0 || ty === 4) {   // 小鱼：z 放偏航，那 5 位放俯仰
+        const yw = g.yw3 || 0;
+        hz = Math.atan2(Math.sin(yw), Math.cos(yw)) * 0.9995;
+        yq = Math.round((Math.max(-0.6, Math.min(0.6, g.pt3 || 0)) / 1.2 + 0.5) * 31);
+      }
       const gq = Math.round(Math.min(1, Math.max(0, g.gp || 0)) * 63);
       const code = vq + 64 * yq + 2048 * gq;
       const w = ty + 0.99 * (code + 0.5) / 131072;
@@ -888,7 +965,7 @@ vec3 live(vec2 p, vec4 b) {
         big3.push({ z: zd, a: [[g.x, g.y, 6.2831853 * (st + 4 * g.pv), w], [g.yw3 || 0, g.pt3 || 0, g.rl3 || 0, 10 + 0.99 * Math.min(1, zd)]] });
         continue;
       }
-      const o = [g.x, g.y, h + 6.2831853 * (st + 4 * g.pv), w, e];
+      const o = [g.x, g.y, hz + 6.2831853 * (st + 4 * g.pv), w, e];
       (ty === 0 || ty === 4 ? small : big).push(o);
     }
     big3.sort((p, q) => q.z - p.z);   // 远的先画
@@ -1124,7 +1201,7 @@ vec3 live(vec2 p, vec4 b) {
     }
     // 大型 3D 生物的朝向：偏航（转身时平滑转过 90 度正面再到 180 度）、俯仰（上浮下潜）、侧倾（转弯时压弯）
     for (const g of ag) {
-      if (g.sp.type !== 1 && g.sp.type !== 2 && g.sp.type !== 3 && g.sp.type !== 6 && g.sp.type !== 7) continue;
+      if (g.sp.type !== 0 && g.sp.type !== 1 && g.sp.type !== 2 && g.sp.type !== 3 && g.sp.type !== 4 && g.sp.type !== 6 && g.sp.type !== 7) continue;
       if (g.zd === undefined) g.zd = Math.random();
       const face = g.face === undefined ? (Math.cos(g.a) >= 0 ? 1 : -1) : g.face;
       const ha = g.ha === undefined ? g.a : g.ha;

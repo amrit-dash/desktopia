@@ -172,15 +172,14 @@ vec4 hullLayer(vec2 p, float f, vec4 acc) {
   float shade = 0.34 + 0.72 * max(ndlE, -0.1) + 0.28 * spec;
   float lz = labMask(p);
 
-  vec3 alb = vec3(0.92, 0.935, 0.96) + (c.h - 0.5) * 0.04;
-  alb = mix(alb, vec3(0.78, 0.82, 0.90), step(0.84, c.h) * 0.7);
+  vec3 alb = vec3(0.92, 0.935, 0.96);                                      // 统一的白色隔热毯：不再按格子换色（之前像一块块砖）
   // 隔热毯：沿管身方向的错位软鼓矩形（约 30x22px），对比度很低
   vec2 qa = vec2(ax / 30.0, cb / 22.0);
   qa.x += 0.5 * floor(qa.y);
   vec2 qf = fract(qa);
   float qe = min(min(qf.x, 1.0 - qf.x) * 30.0, min(qf.y, 1.0 - qf.y) * 22.0);
-  float quilt = ss(0.0, 5.0, qe);
-  alb *= 0.972 + 0.04 * quilt + (N(p, 160.0).b - 0.5) * 0.04;
+  float quilt = ss(0.0, 9.0, qe);                                          // 很软的鼓包，缝线几乎看不出
+  alb *= 0.985 + 0.015 * quilt + (N(p, 220.0).b - 0.5) * 0.035;
   vec3 col = alb * clamp(shade, 0.22, 1.2);
 
   float keep = 1.0 - lz;
