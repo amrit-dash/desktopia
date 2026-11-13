@@ -63,6 +63,17 @@ host\bin\Deskland.exe --exit
 
 Preview settings and logs are stored separately in `%LOCALAPPDATA%\DesklandPreview`.
 
+## macOS
+
+A native macOS host lives in [`host-mac/`](host-mac/README.md). It uses the same theme pages and adapts to the menu bar, the Dock (any side, including auto-hide) and desktop widgets.
+
+```bash
+host-mac/build.sh
+open "host-mac/build/Deskland Preview.app"
+```
+
+Requires macOS 13+ and the Xcode command line tools. For exact icon tracking, allow Deskland Preview under System Settings → Privacy & Security → Accessibility.
+
 ## Browser preview
 
 ```powershell
@@ -90,6 +101,7 @@ The installer targets the current user's `Programs\Deskland Preview` directory a
 | Path | Contents |
 | --- | --- |
 | `host/` | Windows host, build scripts and application manifest |
+| `host-mac/` | macOS host (Swift/AppKit), build script and bundle metadata |
 | `prototype/flat.html` | Beach theme |
 | `prototype/meadow.html` | Meadow theme |
 | `prototype/settings.html` | Settings interface |

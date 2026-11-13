@@ -299,6 +299,7 @@
       <div class="update-copy"><b data-i18n="updateAvailable">有更新可用</b><p id="updateVersion"></p></div>
       <button class="ghost-btn update-action" id="updateProgram" data-i18n="updateProgram">立即更新</button>
     </div>
+    <div class="warn" id="permWarn" hidden role="alert"><p><b data-i18n="permTitle">允许 Deskland 读取图标位置</b><br><span id="permWarnText"></span></p><button id="permOpen" data-i18n="permOpen">打开系统设置</button></div>
     <div class="warn" id="autostartWarn" hidden role="alert"><p><b data-i18n="autostartBlocked">开机自动启动可能被拦截了</b><br><span id="autostartWarnText"></span></p><button id="autostartWarnOk" data-i18n="gotIt">知道了</button></div>
     <div class="theme-list" id="themes"></div>
   </section>
@@ -383,6 +384,7 @@
 'use strict';
 const host = window.chrome && window.chrome.webview;
 const send = m => { if (host) host.postMessage(JSON.stringify(m)); };
+const OS = window.__desklandOS === 'mac' ? 'mac' : 'win';   // macOS 宿主在页面加载前注入 __desklandOS；文字有 xxxMac 版本时优先用
 
 const state = { registry0: null, registry: null, theme: 'beach', params: {}, screen: null, icons: null,
   langSetting: 'auto', langSys: 'zh-CN', autostartWarn: false, autostartSw: '',
@@ -399,7 +401,7 @@ const loadLang = code => I18N[code] ? Promise.resolve() :
   fetch('i18n/' + code + '.json').then(r => r.json()).then(j => { I18N[code] = j; }).catch(() => { I18N[code] = {}; });
 // 一句界面文字：当前语言 → 英文 → 简体中文；{名字} 换成 vars 里的值
 function t(key, vars) {
-  const pick = c => I18N[c] && I18N[c].ui && I18N[c].ui[key];
+  const pick = c => I18N[c] && I18N[c].ui && ((OS === 'mac' && I18N[c].ui[key + 'Mac']) || I18N[c].ui[key]);
   let str = pick(lang) ?? pick('en') ?? pick('zh-CN') ?? key;
   if (vars) str = str.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   return str;
@@ -463,7 +465,7 @@ async function setLang(code) {
 // 换了语言：界面上的字都重新填一遍（预览不用重新加载）
 function rerenderTexts() {
   if (!state.screen) return;
-  renderHead(); renderThemes(); renderControls(); updateFoot(); shareBusy(shareState); showAutostartWarn(); showUpdate(); updatePurchaseText();
+  renderHead(); renderThemes(); renderControls(); updateFoot(); shareBusy(shareState); showAutostartWarn(); showPermWarn(); showUpdate(); updatePurchaseText();
 }
 $('lang').addEventListener('change', e => {
   state.langSetting = e.target.value;
@@ -619,6 +621,13 @@ $('autostart').addEventListener('change', e => send({ t: 'autostart', v: e.targe
 $('adaptive').addEventListener('change', e => setParam('adaptive', e.target.checked ? 1 : 0));
 $('autostartWarnOk').addEventListener('click', () => { state.autostartWarn = false; showAutostartWarn(); send({ t: 'autostartWarnSeen' }); });
 // 开机自启被拦的提醒：宿主只给安全软件的名字，句子按界面语言拼
+// macOS：读取图标位置需要的权限（宿主发 perm {need: 'accessibility' | 'automation' | ''}）
+function showPermWarn() {
+  const need = state.permNeed || '';
+  $('permWarnText').textContent = need === 'automation' ? t('permAutomation') : need ? t('permAccessibility') : '';
+  $('permWarn').hidden = !need;
+}
+$('permOpen').addEventListener('click', () => send({ t: 'openPermission', need: state.permNeed }));
 function showAutostartWarn() {
   $('autostartWarnText').textContent = state.autostartSw ? t('autostartWarnSw', { sw: state.autostartSw }) : t('autostartWarnGeneric');
   $('autostartWarn').hidden = !state.autostartWarn;
@@ -795,6 +804,7 @@ function onHost(m) {
       state.autostartWarn = !!m.autostartWarn;
       state.autostartSw = m.autostartSw || '';
       showAutostartWarn();
+      showPermWarn();
       showUpdate();
       showTheme();
       shareBusy(shareState);                                 // 分享按钮文字按界面语言填（原来首次打开时一直是 HTML 里的中文）
@@ -820,6 +830,12 @@ function onHost(m) {
     state.icons = m;
     toPreview(m);
     updateFoot();
+  } else if (m.t === 'screen') {                             // macOS：分辨率、菜单栏或程序坞变了，预览跟着换
+    state.screen = m.screen;
+    if (state.registry) showTheme();
+  } else if (m.t === 'perm') {
+    state.permNeed = m.need || '';
+    showPermWarn();
   } else if (m.t === 'autostart') {
     $('autostart').checked = !!m.v;
   } else if (m.t === 'recProgress') {

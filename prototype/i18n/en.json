@@ -1,6 +1,17 @@
 {
   "name": "English",
   "ui": {
+    "autostartMac": "Open at login",
+    "autostartTitleMac": "Run Deskland automatically when you log in to your Mac",
+    "autostartBlockedMac": "Open at login may have been blocked",
+    "autostartWarnGenericMac": "Deskland didn't open automatically this time. Check System Settings → General → Login Items & Extensions and make sure Deskland Preview is allowed.",
+    "helpWallpaperAMac": "If your Mac wallpaper rotates automatically, each change can briefly show through Deskland. Use a fixed wallpaper.",
+    "helpWallpaperStep1Mac": "Open System Settings → Wallpaper.",
+    "helpWallpaperStep2Mac": "Pick a still picture or colour and turn off ‘Shuffle’ / ‘Change picture’.",
+    "permTitle": "Allow Deskland to see where your icons are",
+    "permAccessibility": "To shape the scenery around your desktop icons, Deskland reads their positions from Finder. Turn on Deskland Preview in System Settings → Privacy & Security → Accessibility, then come back. Until then the scene uses Finder automation, which is slower.",
+    "permAutomation": "Deskland can't read your desktop icons. Allow Deskland Preview to control Finder in System Settings → Privacy & Security → Automation (or Accessibility), then come back.",
+    "permOpen": "Open System Settings",
     "adaptive": "Adaptive",
     "themes": "Themes",
     "collectionTitle": "Find your scenery.",
@@ -109,6 +120,13 @@
     "purchaseWebsite": "Visit website"
   },
   "host": {
+    "trayAutostartMac": "Open at Login",
+    "trayExitMac": "Quit (restore wallpaper)",
+    "trayPermission": "Allow icon tracking…",
+    "welcomeBodyMac": "Click the Deskland icon in the menu bar{hotkey} to open the menu.",
+    "welcomeHotkeyMac": " or press ⌃⌥H",
+    "errRebuiltMac": "The wallpaper window kept closing, so Deskland has stopped.",
+    "errNoDesktopMac": "Couldn't place the wallpaper window behind the desktop icons.",
     "traySettings": "Settings…",
     "trayPause": "Pause animation",
     "trayReload": "Reload",

@@ -1,6 +1,17 @@
 {
   "name": "简体中文",
   "ui": {
+    "autostartMac": "登录时打开",
+    "autostartTitleMac": "登录 Mac 后自动运行 Deskland",
+    "autostartBlockedMac": "登录时打开可能被拦截了",
+    "autostartWarnGenericMac": "这次登录时 Deskland 没有自动打开。请在 系统设置 → 通用 → 登录项与扩展 里确认已允许 Deskland Preview。",
+    "helpWallpaperAMac": "如果 Mac 壁纸会自动轮换，每次切换时可能短暂透出来。请改用固定壁纸。",
+    "helpWallpaperStep1Mac": "打开 系统设置 → 墙纸。",
+    "helpWallpaperStep2Mac": "选一张静态图片或纯色，关闭“随机播放 / 自动更换图片”。",
+    "permTitle": "允许 Deskland 读取图标位置",
+    "permAccessibility": "要让风景围着桌面图标变化，Deskland 需要从“访达”读取图标位置。请在 系统设置 → 隐私与安全性 → 辅助功能 里打开 Deskland Preview，然后回来。在此之前会改用“访达”自动化读取，反应稍慢。",
+    "permAutomation": "Deskland 读不到桌面图标。请在 系统设置 → 隐私与安全性 → 自动化（或辅助功能）里允许 Deskland Preview 控制“访达”，然后回来。",
+    "permOpen": "打开系统设置",
     "adaptive": "自适应",
     "themes": "主题",
     "collectionTitle": "选一片风景。",
@@ -109,6 +120,13 @@
     "purchaseWebsite": "前往官网"
   },
   "host": {
+    "trayAutostartMac": "登录时打开",
+    "trayExitMac": "退出（恢复原壁纸）",
+    "trayPermission": "允许读取图标位置…",
+    "welcomeBodyMac": "点击屏幕顶部菜单栏里的 Deskland 图标{hotkey}打开菜单。",
+    "welcomeHotkeyMac": "，或按 ⌃⌥H，",
+    "errRebuiltMac": "壁纸窗口反复被关闭，Deskland 已停止。",
+    "errNoDesktopMac": "无法把壁纸窗口放到桌面图标下方。",
     "traySettings": "设置…",
     "trayPause": "暂停动画",
     "trayReload": "重新载入",

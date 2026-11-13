@@ -10,6 +10,7 @@
 - `prototype/thumbs/` 是人工设计的缩略图，未经要求不要重新生成或覆盖。
 - 主程序：`powershell -ExecutionPolicy Bypass -File host\build.ps1`；产物 `host/bin/Deskland.exe`。
 - 浏览器预览：`node prototype\serve.mjs`，访问 `http://localhost:5178/settings.html`。
+- macOS 宿主：`host-mac/`（Swift/AppKit，`host-mac/build.sh` 构建，`--dev` 页面直连 `prototype/`）；页面通过 `?safe=上,右,下,左` 得到菜单栏和程序坞占用的边，图标消息里的 `w` 是桌面小组件矩形。Windows 默认值（下方 48px 任务栏、无 `w`）保持不变。
 - Windows 宿主：`host/DesktopHost.cs`；改主题 HTML/JS 不需要重新编译宿主，托盘“重新载入”即可。
 - 产品显示名为 `Deskland Preview`；程序读写 `%LOCALAPPDATA%\DesklandPreview`，安装到 `Programs\Deskland Preview`，启动项和运行实例标识也与开发版分开，不要改回共用身份。
 - 不提交 `host/bin/`、`host/lib/`、个人数据、凭证或本机路径。
