@@ -222,26 +222,47 @@ final class IconReader {
         return keepCovered(out, seen: seen)
     }
 
-    /// 访达的辅助功能只列出"看得见"的桌面图标：被访达窗口盖住的图标会从列表里消失（实测）。
-    /// 按文件名记住每个图标上次的位置；某个图标不见了、而它上次的位置正被访达窗口盖着，就沿用上次的位置。
-    /// 真正删掉 / 挪走的图标（位置上没有访达窗口）照常更新。
+    /// 访达窗口开着时，辅助功能给的桌面图标列表不可靠（实测：有时只剩 1 个、或混进别的东西）。
+    /// 列表变少、或屏幕上有访达窗口时（最多每秒一次），用 AppleScript 问访达"桌面上到底有哪些项目、在哪"当准：
+    /// 访达列出的项目：辅助功能给了就用它的精确范围；没给但位置没变就沿用上次的精确范围；位置变了就用 AppleScript 推算的范围。
+    /// 访达没列出的东西一律不算。真正删掉的图标访达也不再列出，照常消失。
     private var axKnown: [String: CGRect] = [:]
+    private var lastTruthCheck = Date.distantPast
     private func keepCovered(_ rects: [CGRect], seen: [String: CGRect]) -> [CGRect] {
-        let finderWindows: [CGRect] = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap { w in
-            guard (w[kCGWindowOwnerPID as String] as? Int32) == finderPid, (w[kCGWindowLayer as String] as? Int) == 0,
-                  let b = w[kCGWindowBounds as String] as? [String: Any] else { return nil }
-            return CGRect(dictionaryRepresentation: b as CFDictionary)
+        let finderWindowOpen = ((CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []).contains { w in
+            (w[kCGWindowOwnerPID as String] as? Int32) == finderPid && (w[kCGWindowLayer as String] as? Int) == 0
         }
-        var out = rects
-        var known = seen
-        for (name, r) in axKnown where seen[name] == nil {
-            if finderWindows.contains(where: { $0.intersects(r) }) { out.append(r); known[name] = r }   // 被盖住：保留
+        let ordered = { (d: [String: CGRect]) in d.sorted { $0.key < $1.key }.map { $0.value } }   // 固定顺序：顺序一变页面就以为布局变了
+        let shrank = seen.count < axKnown.count || rects.count != seen.count
+        guard shrank || finderWindowOpen else {
+            axKnown = seen
+            return rects
+        }
+        // 访达的 AppleScript 最多每秒问一次；中间沿用上次核对的结果
+        if Date().timeIntervalSince(lastTruthCheck) < 1.0, !axKnown.isEmpty {
+            var merged = axKnown
+            for (name, r) in seen where merged[name] != nil { merged[name] = r }
+            axKnown = merged
+            return ordered(merged)
+        }
+        lastTruthCheck = Date()
+        guard case .success(let truth) = readScriptNamed() else {
+            // 问不到访达：保守一点，列表变少时沿用上次的
+            if shrank && !axKnown.isEmpty { return ordered(axKnown) }
+            axKnown = seen
+            return rects
+        }
+        var known: [String: CGRect] = [:]
+        for (name, est) in truth {
+            if let ax = seen[name] { known[name] = ax }
+            else if let last = axKnown[name], hypot(last.midX - est.midX, (last.minY + 34) - (est.minY + 34)) < 8 || abs(last.midX - est.midX) < 6 && abs(last.minY - est.minY) < 8 { known[name] = last }
+            else { known[name] = est }
+        }
+        if FileManager.default.fileExists(atPath: Paths.dataDir.appendingPathComponent("debug-icons").path) {
+            Log.write("调试 图标核对：辅助功能 \(seen.count) 个，访达 \(truth.count) 个 → \(known.count) 个；访达窗口=\(finderWindowOpen)")
         }
         axKnown = known
-        if FileManager.default.fileExists(atPath: Paths.dataDir.appendingPathComponent("debug-icons").path) {
-            Log.write("调试 图标名：看到 \(seen.keys.sorted())；沿用 \(Set(known.keys).subtracting(seen.keys).sorted())；矩形 \(rects.count)→\(out.count)")
-        }
-        return out
+        return ordered(known)
     }
 
     // ---- AppleScript（访达） ----
@@ -259,6 +280,13 @@ final class IconReader {
     """
 
     private func readScript() -> Result<IconSample, IconReadError> {
+        switch readScriptNamed() {
+        case .success(let named): return .success(IconSample(rects: named.map { $0.1 }, source: "script"))
+        case .failure(let e): return .failure(e)
+        }
+    }
+
+    private func readScriptNamed() -> Result<[(String, CGRect)], IconReadError> {
         if script == nil {
             script = NSAppleScript(source: IconReader.source)
             var err: NSDictionary?
@@ -285,12 +313,12 @@ final class IconReader {
                 points.append(CGPoint(x: CGFloat(p.atIndex(1)!.int32Value), y: CGFloat(p.atIndex(2)!.int32Value)))
             }
         }
-        var rects: [CGRect] = []
+        var named: [(String, CGRect)] = []
         for (i, c) in points.enumerated() {
             let name = nameList.numberOfItems > i ? (nameList.atIndex(i + 1)?.stringValue ?? "") : ""
-            rects.append(withLabel(center: c, icon: iconSize > 0 ? iconSize : 64, name: name, textSize: textSize > 0 ? textSize : 12, labelRight: labelRight))
+            named.append((name, withLabel(center: c, icon: iconSize > 0 ? iconSize : 64, name: name, textSize: textSize > 0 ? textSize : 12, labelRight: labelRight)))
         }
-        return .success(IconSample(rects: rects, source: "script"))
+        return .success(named)
     }
 
     /// 访达桌面的一格：图标图片（以 center 为中心）+ 文件名（下方最多两行，或右侧）

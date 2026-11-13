@@ -424,7 +424,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         lastRead = Date()
         let scr = screens
-        let widgets = DesktopPrefs.widgetsShown ? WidgetReader.read(screens: scr) : []
+        let widgets = steadyWidgets(DesktopPrefs.widgetsShown ? WidgetReader.read(screens: scr) : [])
         if !widgets.isEmpty || !DesktopPrefs.widgetsShown { lastWidgetRects = widgets }
         var shown = DesktopPrefs.iconsShown
         if shown, let main = scr.first, let hidden = DesktopPrefs.iconsHiddenLive(screen: main) { shown = !hidden }
@@ -451,6 +451,27 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             if self.readPending { self.readPending = false; self.pollIcons(force: true) }
         }
+    }
+
+    /// 小组件少了：切换桌面时系统会把小组件窗口短暂移出屏幕，读到"一个都没有"，地形就会塌下去再长回来。
+    /// 所以"变少"要持续 1.2 秒才算数（正在按着 / 拖着小组件时除外，那时要马上让出地方）；变多、挪动照常立即生效。
+    private var steadyWidgetList: [CGRect] = []
+    private var widgetDropSince: Date?
+    private func steadyWidgets(_ raw: [CGRect]) -> [CGRect] {
+        let lifting = surfaces.values.contains { $0.lifted }
+        if raw.count >= steadyWidgetList.count || lifting || !DesktopPrefs.widgetsShown {
+            widgetDropSince = nil
+            steadyWidgetList = raw
+            return raw
+        }
+        let since = widgetDropSince ?? Date()
+        widgetDropSince = since
+        if Date().timeIntervalSince(since) >= 1.2 {
+            widgetDropSince = nil
+            steadyWidgetList = raw
+            return raw
+        }
+        return steadyWidgetList
     }
 
     private func distribute(visible: Bool, icons: [CGRect], widgets: [CGRect]) {
