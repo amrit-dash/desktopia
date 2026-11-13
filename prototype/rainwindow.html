@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktopia · Rain Window</title>
+<!-- 雨窗（自制）：隔着起雾的玻璃看被雨水虚化的城市。图标处是擦出来的一块清玻璃，水滴绕开它、停在边上；
+     每颗水滴都是一个小透镜，里面是上下颠倒的缩小城市。白天阴天灰蓝，夜里是暖色和霓虹光斑 -->
+</head>
+<body>
+<script>
+window.SCAPE = {
+  bg: '#2f3a48',
+  defaults: { sigma: 60, warp: 30, blur: 16, bokeh: 1, city: 0.7, rain: 0.6, fog: 0.55, refr: 3.5 },
+  uni: ['blur', 'bokeh', 'city', 'rain', 'fog', 'refr'],
+  glsl: `
+#define BLUR uP[0]
+#define BOKEH uP[1]
+#define CITY uP[2]
+#define RAIN uP[3]
+#define FOG uP[4]
+#define REFR uP[5]
+#define ASP 1.2
+
+// ---------- 城市（静态缓存）：r=天空占比 g=光斑强度 b=光斑色相 a=近景楼占比 ----------
+float bTop(float xs, float Wc, float lo, float hi, float k, out float id) {
+  id = floor(xs / Wc);
+  return uRes.y * mix(lo, hi, hash2(vec2(id, k + uSeed)));
+}
+// 一排楼的覆盖度，边缘按 s 柔化
+float bCover(vec2 p, float Wc, float lo, float hi, float k, float s) {
+  float xs = p.x + k * 23.0, id;
+  float top = bTop(xs, Wc, lo, hi, k, id);
+  float lx = xs - id * Wc;
+  float gA = 2.0 + 10.0 * hash2(vec2(id, k + 3.1)), gB = 2.0 + 10.0 * hash2(vec2(id, k + 6.7));
+  float cx = ss(gA, gA + s, lx) * ss(Wc - gB, Wc - gB - s, lx);
+  return cx * ss(top - s * 0.5, top + s * 0.5, p.y);
+}
+// 一层光斑：返回 (强度, 强度*色相)；bp.x>0 时光点必须落在那排楼里，否则高于 bp.y*H
+vec2 bokehLayer(vec2 p, float R0, float dens, float k, float ysq, vec4 bp, float s) {
+  float G = R0 * 1.5;
+  vec2 q = vec2(p.x, p.y * ysq);
+  vec2 c0 = floor(q / G);
+  vec2 acc = vec2(0.0);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    if (hash2(c + k * 11.3 + uSeed) > dens) continue;
+    vec2 cp = (c + 0.12 + 0.76 * vec2(hash2(c + k + 3.7), hash2(c + k + 8.1))) * G;
+    float top;
+    if (bp.x > 0.0) { float id; top = bTop(cp.x + bp.w * 23.0, bp.x, bp.y, bp.z, bp.w, id) + 6.0; }
+    else top = uRes.y * bp.y;
+    if (cp.y / ysq < top) continue;
+    float R = R0 * (0.65 + 0.7 * hash2(c + k + 1.9));
+    float d = length(q - cp);
+    float disc = ss(R, R - max(2.0, s * 0.5), d) * (0.65 + 0.5 * ss(R * 0.5, R * 0.95, d));
+    float it = (0.45 + 0.8 * hash2(c + k + 5.5)) * disc;
+    acc += vec2(it, it * hash2(c + k + 7.7));
+  }
+  return acc;
+}
+vec4 scene(vec2 p) {
+  float H = uRes.y, ny = p.y / H, s = 3.0 + BLUR * 1.1;
+  float fc = bCover(p, 64.0, 0.14, 0.50, 1.0, s);
+  float nc = max(bCover(p, 118.0, 0.42, 0.74, 2.0, s * 1.2), ss(0.74 * H - s * 0.5, 0.74 * H + s * 0.5, p.y));
+  float tc = 1.0 - (1.0 - fc) * (1.0 - nc);
+  vec2 L = vec2(0.0);
+  float bk = BOKEH, cy = CITY;
+  vec4 farB = vec4(64.0, 0.14, 0.50, 1.0), nearB = vec4(118.0, 0.42, 0.74, 2.0);
+  if (ny > 0.1) L += bokehLayer(p, 8.0 * bk, 0.32 * cy, 1.0, 1.0, farB, s);
+  if (ny > 0.3) L += bokehLayer(p, 16.0 * bk, 0.40 * cy, 2.0, 1.0, nearB, s);
+  if (ny > 0.55) L += bokehLayer(p, 24.0 * bk, 0.42 * cy, 3.0, 1.0, vec4(0.0, 0.76, 0.0, 0.0), s);
+  if (ny > 0.62) L += bokehLayer(p, 15.0 * bk, 0.45 * cy, 4.0, 0.4, vec4(0.0, 0.80, 0.0, 0.0), s);   // 湿路面上拉长的倒影
+  if (ny > 0.2) L += bokehLayer(p, 44.0 * bk, 0.10 * cy, 5.0, 1.0, vec4(0.0, 0.42, 0.0, 0.0), s);    // 近处大光斑
+  float it = min(L.x, 1.0), hue = L.x > 0.001 ? clamp(L.y / L.x, 0.0, 1.0) : 0.0;
+  return vec4(1.0 - tc, it, hue, nc / max(tc, 0.001));
+}
+
+// ---------- 上色：白天灰蓝阴天，夜里暖色霓虹 ----------
+vec3 pal(float t) {
+  vec3 a = vec3(1.0, 0.55, 0.20), b = vec3(1.0, 0.88, 0.62), c = vec3(0.30, 0.80, 1.0), d = vec3(0.95, 0.30, 0.75), e = vec3(1.0, 0.25, 0.30);
+  t *= 4.0;
+  return t < 1.0 ? mix(a, b, t) : t < 2.0 ? mix(b, c, t - 1.0) : t < 3.0 ? mix(c, d, t - 2.0) : mix(d, e, t - 3.0);
+}
+vec3 cityCol(vec4 s, vec2 p) {
+  float ny = clamp(p.y / uRes.y, 0.0, 1.0);
+  vec3 sky = mix(mix(vec3(0.55, 0.61, 0.68), vec3(0.78, 0.81, 0.84), ss(0.0, 0.6, ny)),
+                 mix(vec3(0.025, 0.035, 0.085), vec3(0.30, 0.15, 0.20), ss(0.1, 0.65, ny)), uNight);
+  vec3 fr = mix(vec3(0.52, 0.58, 0.65), vec3(0.10, 0.09, 0.17), uNight);
+  vec3 nr = mix(vec3(0.30, 0.36, 0.43), vec3(0.018, 0.022, 0.045), uNight);
+  vec3 col = mix(mix(fr, nr, s.a), sky, s.r);
+  col = mix(col, vec3(0.42, 0.47, 0.52), (1.0 - uNight) * ss(0.74, 1.0, ny) * 0.45 * (1.0 - s.r));
+  vec3 lc = pal(s.b);
+  col += mix(mix(lc, vec3(0.9), 0.55) * 0.22, lc * 1.7, uNight) * s.g;
+  return col;
+}
+vec3 city(vec2 q) { return cityCol(stat(q), q); }
+
+// ---------- 水滴 ----------
+// 一颗水滴 = 一个透镜：里面是上下颠倒、缩小的城市，边缘偏暗，左上高光
+void drop(vec2 p, vec2 c, float r, float a, inout vec3 col) {
+  vec2 rr = vec2(r, r * ASP);
+  vec2 q = (p - c) / rr;
+  float d = length(q);
+  if (d > 1.3) return;
+  float edge = ss(1.0, 0.88, d) * a;
+  col *= 1.0 - 0.26 * a * ss(1.3, 1.0, d) * (1.0 - edge);              // 外缘一圈折射暗影
+  if (edge <= 0.0) return;
+  vec2 sp = c - q * rr * REFR * (0.55 + 0.9 * d * d);                    // 翻转采样
+  vec3 s = city(sp);
+  float l = dot(s, vec3(0.3, 0.59, 0.11));
+  s = mix(vec3(l), s, 1.3) * mix(1.12, 1.35, uNight);
+  s *= 1.0 - 0.38 * ss(0.55, 1.0, d);
+  s += vec3(1.0, 0.97, 0.92) * (0.75 * ss(0.30, 0.0, length(q - vec2(-0.36, -0.44))));
+  s += vec3(0.9, 0.95, 1.0) * 0.16 * ss(0.65, 0.97, d) * ss(0.0, 0.8, dot(q, vec2(0.6, 0.8)));
+  col = mix(col, s, edge);
+}
+// 沿场梯度把水滴推离图标（水会绕开擦干净的地方）
+float defl(vec2 q) {
+  float f = field(q);
+  if (f > 70.0) return 0.0;
+  float gx = field(q + vec2(10.0, 0.0)) - field(q - vec2(10.0, 0.0));
+  return clamp(gx * 0.12, -1.0, 1.0) * 20.0 * ss(70.0, 5.0, f);
+}
+// 一层往下滑的水滴：每格每轮一颗（先在原地长大、再带着拖尾滑一段、停下、淡去），最近的一颗写进 best
+void slide(vec2 p, float Cw, float Ch, float rM, float T0, float k, float dens, inout float trail, inout vec4 best) {
+  float cx0 = floor(p.x / Cw);
+  for (int i = -1; i <= 1; i++) {
+    float cx = cx0 + float(i);
+    float yoff = hash2(vec2(cx, k * 5.0 + uSeed)) * Ch;
+    float cyi = floor((p.y - yoff) / Ch);
+    vec2 id = vec2(cx, cyi) + k * 13.0;
+    float T = T0 * (0.7 + 0.8 * hash2(id + 0.5));
+    float tt = uTime / T + hash2(id + 1.5) * 9.0;
+    float n = floor(tt), u = tt - n;
+    vec2 idn = id + vec2(n * 1.37, n * 2.11);
+    float hg = hash2(idn + 2.5);
+    if (hg > dens) continue;
+    vec2 hv = vec2(hash2(idn + 3.5), hash2(idn + 4.5));
+    float x0 = (cx + 0.1 + 0.8 * hv.x) * Cw;
+    float rF = rM * (0.55 + 0.45 * hash2(idn + 5.5));
+    float ys = yoff + cyi * Ch + Ch * (0.06 + 0.2 * hv.y);
+    float Lp = Ch * (0.22 + 0.38 * hash2(idn + 6.5));
+    if (p.y < ys - rF * 1.4 || p.y > ys + Lp + rF * 1.6) continue;
+    if (abs(p.x - x0) > rF + 26.0) continue;
+    float fm = min(field(vec2(x0, ys)), min(field(vec2(x0, ys + Lp * 0.5)), field(vec2(x0, ys + Lp))));
+    bool near = fm < 90.0;
+    float s = clamp((u - 0.3) / 0.58, 0.0, 1.0), ph = hg * 60.0;
+    float sE = clamp(pow(s, 1.25) + 0.035 * (sin(s * 23.0 + ph) - sin(ph)), 0.0, 1.0);
+    float tH = sE;
+    if (near) {                                                          // 撞到图标边缘就停住
+      float lo = 0.0, hi = -1.0, thr = rF * 0.8;
+      for (int j = 1; j <= 6; j++) { if (field(vec2(x0, ys + Lp * float(j) / 6.0)) < thr) { hi = float(j) / 6.0; lo = float(j - 1) / 6.0; break; } }
+      if (hi > 0.0) {
+        for (int j = 0; j < 3; j++) { float m = 0.5 * (lo + hi); if (field(vec2(x0, ys + Lp * m)) < thr) hi = m; else lo = m; }
+        tH = min(sE, lo);
+      }
+    }
+    float yh = ys + Lp * tH;
+    float xh = x0 + (near ? defl(vec2(x0, yh)) : 0.0);
+    float rad = rF * (0.3 + 0.7 * ss(0.0, 0.3, u)) * (1.0 - 0.28 * tH) * ss(1.0, 0.9, u);
+    if (tH > 0.002 && p.y >= ys - 2.0 && p.y <= yh) {                     // 拖尾：擦出一道细痕
+      float xp = x0 + (near ? defl(vec2(x0, clamp(p.y, ys, yh))) : 0.0) + 1.4 * sin(p.y * 0.07 + hg * 20.0);
+      float w = rF * (0.16 + 0.26 * (p.y - ys) / max(yh - ys, 1.0)) + 0.8;
+      float tr = ss(w, w * 0.3, abs(p.x - xp)) * ss(0.0, 4.0, p.y - ys) * ss(1.0, 0.78, u);
+      trail = max(trail, tr);
+    }
+    if (rad < 1.2) continue;
+    float d = length((p - vec2(xh, yh)) / vec2(rad, rad * ASP));
+    if (d < best.w) best = vec4(xh, yh, rad, d);
+  }
+}
+// 一层静止的小水珠：只看自己那一格，位置留足边距，所以不会被格线切掉
+void beads(vec2 p, float G, float rM, float k, float dens, float f, float trail, inout vec3 col) {
+  vec2 c = floor(p / G);
+  float rim = ss(46.0, 6.0, f) * ss(-10.0, 2.0, f);                      // 擦出区域外缘水珠更密
+  if (hash2(c + k * 7.1 + uSeed) > dens + 0.45 * rim) return;
+  float T = 40.0 + 70.0 * hash2(c + k + 2.3);
+  float tt = uTime / T + hash2(c + k + 4.1) * 9.0;
+  float n = floor(tt), u = tt - n;
+  float life = ss(0.0, 0.18, u) * ss(1.0, 0.86, u);
+  vec2 hv = vec2(hash2(c + vec2(n * 1.3, k + 8.2)), hash2(c + vec2(k + 1.1, n * 2.7)));
+  float m = rM / G + 0.04;
+  vec2 cp = (c + m + (1.0 - 2.0 * m) * hv) * G;
+  float vis = ss(-4.0, 6.0, f) * (1.0 - trail) * life;
+  float r = rM * (0.45 + 0.55 * hash2(c + vec2(n, k))) * (0.35 + 0.65 * life);
+  if (vis < 0.03 || r < 0.9 || length(p - cp) > r * ASP * 1.35) return;
+  drop(p, cp, r, vis, col);
+}
+
+vec3 live(vec2 p, vec4 b) {
+  float f = field(p) + (N(p, 34.0).g - 0.5) * 16.0;
+  float clear = ss(10.0, -12.0, f);                                      // 图标下擦干净的玻璃
+  float trail = 0.0, rain = RAIN;
+  vec4 dA = vec4(0.0, 0.0, 0.0, 9.0), dB = dA, dC = dA;
+  if (rain > 0.01) {
+    slide(p, 66.0, 300.0, 14.0, 24.0, 1.0, 0.8 * rain, trail, dA);
+    slide(p, 40.0, 210.0, 8.0, 18.0, 2.0, rain, trail, dB);
+    slide(p, 120.0, 420.0, 24.0, 40.0, 3.0, 0.45 * rain, trail, dC);
+  }
+  // 玻璃上的雾：被擦过、水滴划过的地方变清
+  vec3 sharp = cityCol(b, p), col = sharp;
+  col = mix(col, (col - 0.5) * 1.18 + 0.5 + 0.02, clear * 0.8);          // 擦干净处更通透
+  float fg = FOG * (0.65 + 0.9 * (N(p, 240.0).r - 0.45) + 0.3 * (N(vec2(p.x, p.y * 0.12), 26.0).g - 0.5));
+  fg = clamp(fg, 0.0, 1.0) * (1.0 - clear) * (1.0 - trail * 0.92);
+  if (fg > 0.01) {
+    vec3 bl = sharp * 0.25 + 0.125 * (city(p + vec2(30.0, 0.0)) + city(p + vec2(-30.0, 0.0)) + city(p + vec2(15.0, 26.0))
+            + city(p + vec2(-15.0, 26.0)) + city(p + vec2(15.0, -26.0)) + city(p + vec2(-15.0, -26.0)));
+    col = mix(sharp, bl, fg);
+    vec3 dayF = mix(col, vec3(0.78, 0.82, 0.86), fg * 0.62);
+    vec3 nightF = col * (1.0 - 0.45 * fg) + bl * 0.4 * fg + vec3(0.07, 0.065, 0.08) * fg;
+    col = mix(dayF, nightF, uNight);
+    col += grain(p) * 0.03 * fg;
+  }
+  if (rain > 0.01) {
+    float wp = max(clear, trail);
+    if (wp < 0.9) {
+      beads(p, 12.0, 4.4, 1.0, 0.3 * rain, f, trail, col);
+      beads(p, 22.0, 8.5, 2.0, 0.2 * rain, f, trail, col);
+      beads(p, 40.0, 15.0, 3.0, 0.10 * rain, f, trail, col);
+    }
+    if (dC.w < 1.3) drop(p, dC.xy, dC.z, ss(-10.0, 4.0, field(dC.xy)), col);
+    if (dA.w < 1.3) drop(p, dA.xy, dA.z, ss(-10.0, 4.0, field(dA.xy)), col);
+    if (dB.w < 1.3) drop(p, dB.xy, dB.z, ss(-10.0, 4.0, field(dB.xy)), col);
+  }
+  vec2 v = p / uRes - 0.5;
+  col *= 1.0 - mix(0.18, 0.32, uNight) * dot(v, v) * 2.0;
+  col += grain(p) * 0.012;
+  return clamp(col, 0.0, 1.0);
+}
+`,
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

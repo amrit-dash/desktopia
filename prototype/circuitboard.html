@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktopia · Circuit Board</title>
+<!-- 电路板（自制）：微距下的一整块 PCB。每簇图标是一颗黑色 IC（两侧或四周有针脚、丝印外框和位号），小组件是金属屏蔽罩；
+     铜走线只走 90° 和 45°，成捆平行、成段斜拐，靠近图标处更密，碰到芯片就停在针脚上，两层交叉时下层让路；
+     散落的贴片电阻、电容和电解电容，丝印里是类似文字的小标记；日间是强光下的阻焊油亮反光，
+     夜里板子变暗，走线像霓虹数据流，脉冲沿走线跑，芯片旁的指示灯闪烁，芯片上方有一点热气抖动 -->
+</head>
+<body>
+<script>
+window.SCAPE = {
+  bg: '#14562c',
+  defaults: { sigma: 64, warp: 30, density: 1, pulse: 1, parts: 1, gloss: 0.7, board: 0 },
+  uni: ['board', 'density', 'parts', 'pulse', 'gloss'],
+  glsl: `
+#define BOARD uP[0]
+#define DENS uP[1]
+#define PARTS uP[2]
+#define PULSE uP[3]
+#define GLOSS uP[4]
+const float PITCH = 10.0;     // 走线间距（全板统一网格，针脚、元件、走线都对齐它）
+const float BANDN = 8.0;      // 每组 8 道，用 6 道，留 2 道给斜拐
+const float JOG = 20.0;       // 整组斜拐的位移
+const float SEG = 300.0;      // 斜拐的间隔
+const float TW = 2.1;         // 走线半宽
+const float PL = 8.0;         // 针脚长度
+const vec2 LDIR = vec2(-0.6, -0.8);   // 光从左上来
+
+float boxSd(vec2 q, vec2 hb) { vec2 d = abs(q) - hb; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float chipSd(vec2 q, vec2 hb) { return boxSd(q, hb - 4.0) - 4.0; }
+// 最近的芯片 / 屏蔽罩：返回到本体的带符号距离，ch = (cx, cy, 半宽, 半高)，半高为负表示屏蔽罩
+float nearChip(vec2 p, out vec4 ch) {
+  float best = 1e5; ch = vec4(0.0);
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 o = uObj[i];
+    float sd = chipSd(p - o.xy, vec2(o.z, abs(o.w)));
+    if (sd < best) { best = sd; ch = o; }
+  }
+  return best;
+}
+// 类似文字的丝印：每字 3x5 点阵，由哈希决定，q 相对左上角
+float glyphs(vec2 q, float n, float sdv, float px) {
+  vec2 g = floor(q / px);
+  float ci = floor(g.x / 4.0);
+  float gx = g.x - ci * 4.0;
+  float ok = step(0.0, g.y) * step(g.y, 4.0) * step(0.0, ci) * step(ci, n - 1.0) * step(gx, 2.0);
+  float bit = step(0.42, hash2(vec2(ci * 7.0 + sdv, gx + g.y * 3.0 + 19.0)));
+  return ok * bit;
+}
+vec3 ledColor(float h) {
+  if (h < 0.4) return vec3(0.25, 1.0, 0.35);
+  if (h < 0.65) return vec3(1.0, 0.2, 0.15);
+  if (h < 0.85) return vec3(1.0, 0.62, 0.12);
+  return vec3(0.25, 0.55, 1.0);
+}
+
+/* ---------- 走线 ---------- */
+// 一组走线整体斜拐：每段随机停在 0 或 JOG，之间用 45° 过渡
+float oc(float c, float band, float sd) {
+  return step(0.5, hash2(vec2(c * 1.73 + sd, band * 3.17 + sd * 0.31 + 11.0))) * JOG;
+}
+float tOff(float x, float band, float sd, out float slope) {
+  float xs = x + 97.0 * hash2(vec2(band, sd + 3.0));
+  float c = floor(xs / SEG), u = xs - c * SEG;
+  float a = oc(c - 1.0, band, sd), b = oc(c, band, sd), d = oc(c + 1.0, band, sd);
+  float t0 = clamp(u / JOG + 0.5, 0.0, 1.0), t1 = clamp((u - SEG) / JOG + 0.5, 0.0, 1.0);
+  slope = (b - a) / JOG * step(u, JOG * 0.5) + (d - b) / JOG * step(SEG - JOG * 0.5, u);
+  return a + (b - a) * t0 + (d - b) * t1;
+}
+// 一段走线是否存在：越靠近图标（场值小）越容易有
+float runOn(float rc, float lane, float sd, float dens, float RL, float shift, float ctrY, float swp) {
+  float xm = rc * RL - shift + RL * 0.5;
+  vec2 fp = swp > 0.5 ? vec2(ctrY, xm) : vec2(xm, ctrY);
+  float nr = ss(240.0, 0.0, field(fp));
+  float thr = clamp(0.5 * dens * (1.0 + 0.9 * nr) + 0.22, 0.0, 0.97);
+  return step(hash2(vec2(lane * 0.73 + rc * 1.31, sd + 21.0)), thr);
+}
+// q.x 沿走向，q.y 横向（竖向走线时调用方把坐标换位）。返回走线覆盖；
+// lane 全板道号；pad 过孔焊盘；hole 过孔孔；dist 到走线中心线的距离（无线时 99）
+float trace(vec2 q, float sd, float dens, float swp, out float lane, out float pad, out float hole, out float dist) {
+  float bandH = PITCH * BANDN;
+  float band = floor(q.y / bandH);
+  float slope;
+  float off = tOff(q.x, band, sd, slope);
+  float yl = q.y - band * bandH - off;
+  float k = floor(yl / PITCH);
+  float dyv = yl - (k + 0.5) * PITCH;
+  float dv = abs(dyv);
+  float valid = step(0.0, k) * step(k, 5.0);
+  lane = band * BANDN + k;
+  float bandOn = step(hash2(vec2(band, sd + 5.0)), clamp(0.5 * dens + 0.12, 0.0, 0.96));
+  float laneOn = step(hash2(vec2(lane, sd + 7.0)), 0.8);
+  float RL = 360.0 + 140.0 * hash2(vec2(lane, sd + 8.0));
+  float shift = 211.0 * hash2(vec2(lane, sd + 9.0));
+  float rx = q.x + shift;
+  float rc = floor(rx / RL);
+  float ru = rx - rc * RL;
+  float ctrY = band * bandH + (k + 0.5) * PITCH + off;
+  float pres = runOn(rc, lane, sd, dens, RL, shift, ctrY, swp);
+  float pp = runOn(rc - 1.0, lane, sd, dens, RL, shift, ctrY, swp);
+  float pn = runOn(rc + 1.0, lane, sd, dens, RL, shift, ctrY, swp);
+  float h1 = hash2(vec2(lane, rc + sd * 3.0 + 40.0)), h2 = hash2(vec2(lane + 0.5, rc + sd * 3.0 + 41.0));
+  float s0 = (1.0 - pp) * RL * (0.07 + 0.18 * h1);          // 相邻段都有就连通，否则留空并收在焊盘上
+  float e0 = RL - (1.0 - pn) * RL * (0.07 + 0.18 * h2);
+  float inside = step(s0, ru) * step(ru, e0);
+  float on = valid * bandOn * laneOn * pres;
+  float d = dv * inversesqrt(1.0 + slope * slope);          // 45° 斜线的垂直距离
+  float cov = ss(TW + 0.7, TW - 0.7, d) * on * inside;
+  float padS = pres * (1.0 - pp), padE = pres * (1.0 - pn);
+  float pd = min(mix(99.0, length(vec2(ru - s0, dyv)), padS), mix(99.0, length(vec2(ru - e0, dyv)), padE));
+  float vb = valid * bandOn * laneOn;
+  pad = ss(4.8, 3.9, pd) * vb;
+  hole = ss(1.9, 1.2, pd) * vb;
+  dist = min(mix(99.0, d, on * inside), pd - 2.7);
+  return cov;
+}
+// 数据脉冲：每道线自己的方向、速度和间距，头亮尾拖
+float pulseAt(float lane, float sd, float x) {
+  float on = step(hash2(vec2(lane, sd + 60.0)), 0.72);
+  float Lp = (260.0 + 340.0 * hash2(vec2(lane, sd + 61.0))) / max(PULSE, 0.08);
+  float v = (40.0 + 90.0 * hash2(vec2(lane, sd + 62.0))) * (0.6 + 0.4 * PULSE);
+  float dir = hash2(vec2(lane, sd + 63.0)) > 0.5 ? 1.0 : -1.0;
+  float u = fract((dir * x - v * uTime) / Lp + hash2(vec2(lane, sd + 64.0)));
+  float g = exp(-(1.0 - u) * Lp / 34.0) * ss(1.0, 1.0 - 2.5 / Lp, u);
+  return on * g * step(0.05, PULSE);
+}
+
+/* ---------- 贴片元件：70px 一格，最多一个，贴在走线网格上 ---------- */
+vec4 smd(vec2 p, out float clr, out float stub, out float silk) {
+  clr = 0.0; stub = 0.0; silk = 0.0;
+  vec2 cell = floor(p / 70.0);
+  if (hash2(cell + 31.0) > 0.17 * PARTS) return vec4(0.0);
+  float h1 = hash2(cell + 47.0), h2 = hash2(cell + 59.0), vert = step(0.5, hash2(cell + 71.0)), ty = hash2(cell + 83.0);
+  vec2 c = (cell + vec2(0.3 + 0.4 * h1, 0.3 + 0.4 * h2)) * 70.0;
+  c = vert > 0.5 ? vec2((floor(c.x / 10.0) + 0.5) * 10.0, c.y) : vec2(c.x, (floor(c.y / 10.0) + 0.5) * 10.0);
+  vec4 tmp;
+  if (nearChip(c, tmp) < 26.0) return vec4(0.0);
+  vec2 q = p - c;
+  if (vert > 0.5) q = q.yx;
+  vec3 col = vec3(0.0); float a = 0.0;
+  if (ty > 0.9) {                                              // 贴片电解电容：黑底座 + 铝壳
+    float r = length(q);
+    float plate = ss(0.7, -0.7, max(abs(q.x), abs(q.y)) - 10.0);
+    float can = ss(0.7, -0.7, r - 8.8);
+    vec3 al = vec3(0.68, 0.70, 0.72) * (0.78 + 0.3 * ss(8.8, -8.8, q.x + q.y * 0.6));
+    al *= 1.0 - 0.22 * ss(0.8, 0.0, abs(r - 6.3)) - 0.35 * ss(-4.8, -7.0, q.x);
+    col = mix(vec3(0.05), al, can);
+    a = plate;
+    clr = ss(1.5, 0.0, boxSd(q, vec2(12.0)));
+  } else {                                                     // 贴片电阻（黑）/ 电容（棕）
+    float body = ss(0.6, -0.6, boxSd(q, vec2(5.4, 3.1)));
+    float padm = ss(0.6, -0.6, boxSd(q, vec2(9.2, 4.3)));
+    float term = ss(0.5, -0.5, abs(q.x) - 3.6) * body;
+    vec3 bodyC = ty < 0.5 ? vec3(0.05, 0.05, 0.055) : vec3(0.52, 0.38, 0.21);
+    vec3 mt = vec3(0.74, 0.76, 0.78);
+    col = mt;
+    col = mix(col, bodyC * (0.9 + 0.35 * ss(1.5, -1.5, q.y)), body);
+    col = mix(col, mt * 0.95, term);
+    if (ty < 0.5) col = mix(col, vec3(0.75), glyphs(q - vec2(-4.3, -2.4), 3.0, h1 * 40.0, 0.8) * body * (1.0 - term) * 0.7);
+    a = padm;
+    clr = ss(1.5, 0.0, boxSd(q, vec2(10.5, 5.6)));
+    stub = ss(0.7, -0.5, boxSd(q, vec2(16.5, 2.1))) * (1.0 - padm);
+  }
+  silk = glyphs(p - (c - vec2(9.0, 20.0)), 3.0, h2 * 60.0, 1.5) * step(0.35, h1);
+  return vec4(col, a);
+}
+
+vec4 scene(vec2 p) {
+  vec3 maskC = vec3(0.04, 0.42, 0.19), copC = vec3(0.20, 0.60, 0.27);     // 绿：阻焊 / 阻焊下的铜
+  if (BOARD > 1.5) { maskC = vec3(0.030, 0.032, 0.037); copC = vec3(0.095, 0.10, 0.112); }
+  else if (BOARD > 0.5) { maskC = vec3(0.03, 0.19, 0.45); copC = vec3(0.11, 0.37, 0.69); }
+  vec4 n1 = N(p, 3.0), n2 = N(p, 90.0);
+  vec3 col = maskC * (1.0 + (n1.r - 0.5) * 0.12 + (n2.g - 0.5) * 0.12);   // 阻焊的橘皮纹和大块明暗
+  float pool = ss(1.1, 0.0, length((p / uRes - vec2(0.28, 0.18)) * vec2(1.0, 1.25)));   // 左上的强光
+
+  vec4 ch;
+  float dC = nearChip(p, ch);
+  float has = step(0.5, float(uObjN));
+  vec2 hb = vec2(ch.z, abs(ch.w));
+  float isCan = step(ch.w, -0.5);
+  float sl = mix(PL + 4.5, 6.0, isCan);                                    // 丝印外框离本体的距离
+  vec2 q = p - ch.xy;
+  vec2 led = vec2(ch.x + hb.x - 10.0, ch.y - hb.y - sl - 12.0);            // 指示灯（live 里按同一公式闪）
+  float cutR = mix(PL + 1.0, 3.0, isCan);
+  float chipOK = ss(cutR, cutR + 1.0, dC);
+  float ledClr = ss(2.0, 0.0, boxSd(p - led, vec2(7.5, 4.5))) * (1.0 - isCan) * has;
+
+  float clr, stub, silkC;
+  vec4 sm = smd(p, clr, stub, silkC);
+
+  float lH, pH, hH, dH, lV, pV, hV, dV;
+  float cH = trace(p, 1.0, DENS, 0.0, lH, pH, hH, dH);
+  float cV = trace(p.yx, 7.0, DENS * 0.85, 1.0, lV, pV, hV, dV);
+  float clearH = ss(6.8, 4.4, dH);                                          // 竖线在下层，被横线盖住的地方让开
+  cV *= 1.0 - clearH; pV *= 1.0 - clearH; hV *= 1.0 - clearH;
+  float keep = chipOK * (1.0 - clr) * (1.0 - ledClr);
+  cH *= keep; cV *= keep; pH *= keep; pV *= keep; hH *= keep; hV *= keep;
+  float pad = max(pH, pV), hole = max(hH, hV);
+  float cop = max(max(cH, cV), stub * (1.0 - ledClr));
+
+  // 阻焊盖在铜上：铜处更亮，边缘有浮雕高光
+  col = mix(col, copC * (0.9 + 0.25 * n1.b), cop);
+  float h = max(cop, pad * 0.8);
+  vec2 g = vec2(dFdx(h), -dFdy(h)) * uScale;
+  float shade = -dot(g, LDIR);
+  col += vec3(1.0, 1.0, 0.9) * max(shade, 0.0) * 0.55 * (0.6 + GLOSS);
+  col *= 1.0 - max(-shade, 0.0) * 0.35;
+  col += GLOSS * 0.06 * pool * cop;
+  col = mix(col, vec3(0.80, 0.63, 0.30) * (0.8 + 0.35 * n1.g), pad);       // 过孔焊盘（镀金）
+  col = mix(col, vec3(0.015, 0.02, 0.018), hole);
+
+  col = mix(col, sm.rgb, sm.a);                                              // 贴片元件
+
+  if (uObjN > 0) {                                                           // 芯片 / 屏蔽罩
+    float bodyM = ss(0.7, -0.7, dC);
+    vec2 a = abs(q) - hb;
+    float asp = max(hb.x, hb.y) / min(hb.x, hb.y);
+    float both = step(asp, 1.7);
+    float lrOn = max(both, step(hb.x, hb.y)), tbOn = max(both, step(hb.y, hb.x));
+    float pinLR = ss(-1.0, 0.0, a.x) * ss(PL + 0.5, PL - 0.5, a.x) * ss(hb.y - 8.0, hb.y - 9.0, abs(q.y)) * ss(2.6, 1.8, abs(mod(p.y, 10.0) - 5.0));
+    float pinTB = ss(-1.0, 0.0, a.y) * ss(PL + 0.5, PL - 0.5, a.y) * ss(hb.x - 8.0, hb.x - 9.0, abs(q.x)) * ss(2.6, 1.8, abs(mod(p.x, 10.0) - 5.0));
+    float pins = max(pinLR * lrOn, pinTB * tbOn) * (1.0 - isCan);
+    col = mix(col, vec3(0.74, 0.75, 0.77) * (0.82 + 0.3 * n1.g), pins);
+    float along = a.x > a.y ? p.y : p.x;                                    // 屏蔽罩边缘的焊锡点
+    float fil = ss(-0.5, 0.5, dC) * ss(3.2, 2.4, dC) * step(fract(along / 12.0), 0.55) * isCan;
+    col = mix(col, vec3(0.75, 0.77, 0.78), fil);
+
+    vec3 bodyC = vec3(0.045, 0.048, 0.056) * (0.9 + 0.5 * n1.r);
+    vec3 canC = vec3(0.64, 0.66, 0.68) * (0.78 + 0.34 * N(vec2(p.x * 0.05, p.y), 1.6).r);   // 拉丝金属
+    vec3 bc = mix(bodyC, canC, isCan);
+    vec2 gd = vec2(dFdx(dC), -dFdy(dC));
+    float facing = dot(gd / (length(gd) + 1e-4), LDIR);
+    float rim = ss(-3.4, -0.4, dC) * ss(0.7, -0.1, dC);                       // 本体边缘的倒角高光
+    bc += rim * (facing > 0.0 ? facing * 0.30 : facing * 0.06) * (0.45 + GLOSS) * mix(1.0, 1.6, isCan);
+    bc += GLOSS * 0.04 * pool * (1.0 - isCan);
+    float ridge = ss(1.0, 0.2, abs(dC + 9.0)) * isCan;
+    bc = mix(bc, bc * 0.8, ridge);
+    float dot1 = ss(0.5, -0.5, length(q - vec2(-hb.x + 8.0, -hb.y + 8.0)) - 2.2) * (1.0 - isCan);   // 一脚标记
+    bc = mix(bc, bc * 1.8 + 0.035, dot1 * 0.8);
+    float mk = glyphs(q - vec2(-hb.x + 16.0, -hb.y + 4.5), 6.0, hash2(ch.xy * 0.37) * 50.0, 1.4) * (1.0 - isCan);   // 激光打标
+    bc = mix(bc, vec3(0.50, 0.52, 0.54), mk * 0.65);
+    col = mix(col, max(bc, 0.0), bodyM);
+
+    vec2 lq = p - led;                                                        // 指示灯灯体（熄灭状态）
+    float lpad = ss(0.5, -0.5, boxSd(lq, vec2(6.8, 3.4))) * (1.0 - isCan);
+    float lbody = ss(0.5, -0.5, boxSd(lq, vec2(4.5, 2.6))) * (1.0 - isCan);
+    col = mix(col, vec3(0.72, 0.74, 0.76), lpad);
+    col = mix(col, ledColor(hash2(led * 0.1)) * 0.45 + 0.05, lbody);
+  }
+
+  col *= 0.80 + 0.34 * pool;                                                  // 日间强光
+  col += vec3(1.0, 1.0, 0.92) * ss(0.55, 0.85, N(p, 420.0).b) * 0.07 * GLOSS * (0.4 + pool);
+
+  float silk = silkC;                                                         // 丝印：外框、位号、元件标注
+  if (uObjN > 0) {
+    float so = ss(1.0, 0.3, abs(dC - sl));
+    float lab = glyphs(p - vec2(ch.x - hb.x - 2.0, ch.y - hb.y - sl - 15.0), 3.0, hash2(ch.xy * 0.173) * 80.0 + 3.0, 2.0);
+    silk = max(silk, max(so, lab));
+  }
+  col = mix(col, vec3(0.95, 0.96, 0.90) * (0.9 + 0.1 * pool), silk * 0.92);
+
+  return vec4(clamp(col, 0.0, 1.0), clamp(max(cop, pad * 0.9), 0.0, 1.0));
+}
+
+vec3 live(vec2 p, vec4 b0) {
+  float fld = field(p);
+  float heat = ss(90.0, 0.0, fld);
+  vec2 wob = (N(p + vec2(0.0, uTime * 28.0), 36.0).rg - 0.5) * 2.6 * heat;      // 热气上升的抖动
+  vec4 b = heat > 0.02 ? stat(p + wob) : b0;
+  vec3 neonA = vec3(0.10, 0.95, 0.60), neonB = vec3(0.75, 1.0, 0.85);
+  if (BOARD > 1.5) { neonA = vec3(0.95, 0.20, 0.80); neonB = vec3(0.35, 0.95, 1.0); }
+  else if (BOARD > 0.5) { neonA = vec3(0.15, 0.55, 1.0); neonB = vec3(0.70, 0.90, 1.0); }
+
+  float pl = 0.0;
+  if (b.a > 0.03) {
+    float lH, pH, hH, dH, lV, pV, hV, dV;
+    float cH = trace(p, 1.0, DENS, 0.0, lH, pH, hH, dH);
+    float cV = trace(p.yx, 7.0, DENS * 0.85, 1.0, lV, pV, hV, dV);
+    float useH = step(cV, cH);
+    pl = pulseAt(mix(lV, lH, useH), mix(7.0, 1.0, useH), mix(p.y, p.x, useH));
+  }
+  vec3 c = b.rgb;
+  vec3 dayC = mix(c, vec3(1.0, 0.96, 0.72), pl * b.a * 0.55);
+  vec3 col = dayC;
+  if (uNight > 0.005) {
+    float halo = stat(p + vec2(5.0, 0.0)).a + stat(p - vec2(5.0, 0.0)).a + stat(p + vec2(0.0, 5.0)).a + stat(p - vec2(0.0, 5.0)).a;
+    halo += 0.7 * (stat(p + vec2(11.0)).a + stat(p - vec2(11.0)).a + stat(p + vec2(11.0, -11.0)).a + stat(p + vec2(-11.0, 11.0)).a);
+    halo *= 0.115;
+    float lum = dot(c, vec3(0.299, 0.587, 0.114));
+    vec3 nc = c * (vec3(0.17, 0.20, 0.28) + 0.22 * ss(0.55, 0.9, lum));      // 暗板（丝印和银色针脚还留一点亮）
+    nc += neonA * (b.a * 0.32 + halo * 0.5) + neonB * pl * b.a * 1.5;
+    nc += neonA * 0.07 * exp(-max(fld, 0.0) / 40.0);
+    col = mix(dayC, nc, uNight);
+  }
+
+  vec3 add = vec3(0.0);                                                       // 芯片旁的指示灯
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 o = uObj[i];
+    if (o.w < 0.0) continue;
+    vec2 lp = vec2(o.x + o.z - 10.0, o.y - o.w - (PL + 4.5) - 12.0);
+    vec2 d = p - lp;
+    float dd = dot(d, d);
+    if (dd > 900.0) continue;
+    float lh = hash2(lp * 0.1);
+    float ph = hash2(lp * 0.37 + 5.0), rate = 0.5 + 1.4 * hash2(lp * 0.73 + 9.0), duty = 0.25 + 0.5 * hash2(lp * 0.19 + 2.0);
+    float f = fract(uTime * rate + ph);
+    float on = ss(0.0, 0.06, f) * ss(duty, duty - 0.08, f);
+    on = lh > 0.7 ? 1.0 : on;                                                  // 少数灯常亮（电源灯）
+    vec3 lc = ledColor(lh);
+    float core = ss(0.5, -0.5, boxSd(d, vec2(4.5, 2.6)));
+    float gl = exp(-sqrt(dd) / mix(7.0, 13.0, uNight));
+    add += lc * on * (core * 1.4 + gl * mix(0.35, 1.1, uNight));
+  }
+  col += add;
+  return clamp(col + grain(p) * 0.012, 0.0, 1.0);
+}
+`,
+  objects: [],
+  onField() { this.build(); },
+  // 把图标簇变成芯片：相邻（间距 < E）的图标并成一颗，小组件各自一个屏蔽罩
+  build() {
+    const pad = 14, PADW = 6;
+    const items = icons.map(r => ({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h }));
+    let list = [];
+    for (let E = 60; E <= 260; E += 40) {
+      const n = items.length, par = items.map((_, i) => i);
+      const f = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const a = items[i], b = items[j];
+        if (a.x0 - E < b.x1 && b.x0 - E < a.x1 && a.y0 - E < b.y1 && b.y0 - E < a.y1) par[f(i)] = f(j);
+      }
+      const g = {};
+      for (let i = 0; i < n; i++) {
+        const r = f(i), a = items[i], o = g[r] || (g[r] = { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
+        o.x0 = Math.min(o.x0, a.x0); o.y0 = Math.min(o.y0, a.y0); o.x1 = Math.max(o.x1, a.x1); o.y1 = Math.max(o.y1, a.y1);
+      }
+      list = Object.values(g).map(o => [(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, (o.x1 - o.x0) / 2 + pad, Math.max(24, (o.y1 - o.y0) / 2 + pad)]);
+      if (list.length + widgets.length <= 44) break;
+    }
+    for (const w of widgets) list.push([w.x + w.w / 2, w.y + w.h / 2, Math.max(24, w.w / 2 + PADW), -Math.max(24, w.h / 2 + PADW)]);
+    this.objects = list.slice(0, 48);
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

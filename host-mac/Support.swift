@@ -1,7 +1,7 @@
 import AppKit
 
 // 数据目录、日志、设置、界面语言、主题清单：与 Windows 宿主（host/DesktopHost.cs、host/Themes.cs）一一对应。
-// macOS 数据保存在 ~/Library/Application Support/DesklandPreview；可用 DESKLAND_PROFILE_DIR 指向别处（测试隔离）。
+// macOS 数据保存在 ~/Library/Application Support/Desktopia；可用 DESKLAND_PROFILE_DIR 指向别处（测试隔离）。
 
 enum Paths {
     static let isolated: Bool = {
@@ -14,7 +14,7 @@ enum Paths {
             return URL(fileURLWithPath: p, isDirectory: true)
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return base.appendingPathComponent("DesklandPreview", isDirectory: true)
+        return base.appendingPathComponent("Desktopia", isDirectory: true)
     }()
 
     /// 主题页面目录：DESKLAND_PAGES（开发用）→ 包内 Resources/prototype → 可执行文件旁边的 ../prototype
@@ -33,7 +33,19 @@ enum Paths {
 
     static var shareDir: URL {
         let pics = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first!
-        return pics.appendingPathComponent("Deskland Preview", isDirectory: true)
+        return pics.appendingPathComponent("Desktopia", isDirectory: true)
+    }
+
+    /// 改名前的数据目录（Deskland Preview 时代）：第一次以 Desktopia 运行时把设置搬过来
+    static func migrateFromDeskland() {
+        guard !isolated else { return }
+        let fm = FileManager.default
+        let old = dataDir.deletingLastPathComponent().appendingPathComponent("DesklandPreview", isDirectory: true)
+        guard fm.fileExists(atPath: old.path), !fm.fileExists(atPath: dataDir.appendingPathComponent("settings.json").path) else { return }
+        ensureDataDir()
+        for name in ["settings.json", "welcome.shown"] {
+            try? fm.copyItem(at: old.appendingPathComponent(name), to: dataDir.appendingPathComponent(name))
+        }
     }
 
     static func ensureDataDir() {
@@ -98,11 +110,19 @@ enum Settings {
     static var theme = "beach"
     static var lang = "auto"
     static var params: [String: [String: Any]] = [:]
+    static var matchWallpaper = true                     // 系统壁纸跟随画面：调度中心的桌面缩略图显示的是系统壁纸，同步后能看到当前画面（静止的一帧）
+    static var pauseWhenCovered = false                  // true：被窗口盖住 / 锁屏时暂停省电；默认不停（恢复时不会一顿一跳）
+    static var allSpaces = false                         // false：只在选中的那个桌面显示，其他桌面保持各自的壁纸
+    static var spaceUUID: String?                        // 选中的桌面（主桌面的 uuid 可能是空字符串）
 
     static func load() {
         guard let root = JSON.read(fileURL) as? [String: Any] else { return }
         if let t = root["theme"] as? String { theme = t }
         if let l = root["lang"] as? String { lang = l }
+        if let m = root["matchSystemWallpaper"] as? Bool { matchWallpaper = m }
+        if let a = root["allSpaces"] as? Bool { allSpaces = a }
+        if let c = root["pauseWhenCovered"] as? Bool { pauseWhenCovered = c }
+        if let u = root["space"] as? String { spaceUUID = u }
         if let p = root["params"] as? [String: Any] {
             for (k, v) in p { if let d = v as? [String: Any] { params[k] = d } }
         }
@@ -111,7 +131,8 @@ enum Settings {
 
     static func save() {
         Paths.ensureDataDir()
-        let root: [String: Any] = ["version": 1, "theme": theme, "lang": lang, "params": params]
+        var root: [String: Any] = ["version": 1, "theme": theme, "lang": lang, "params": params, "matchSystemWallpaper": matchWallpaper, "allSpaces": allSpaces, "pauseWhenCovered": pauseWhenCovered]
+        if let spaceUUID { root["space"] = spaceUUID }
         do {
             let d = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
             try d.write(to: fileURL, options: .atomic)
@@ -178,7 +199,7 @@ enum Themes {
 }
 
 enum AppInfo {
-    static let name = "Deskland Preview"
-    static let bundleID = Bundle.main.bundleIdentifier ?? "app.deskland.preview.mac"
+    static let name = "Desktopia"
+    static let bundleID = Bundle.main.bundleIdentifier ?? "app.desktopia.mac"
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0" }
 }

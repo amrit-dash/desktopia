@@ -1,0 +1,439 @@
+// Desktopia · scape-core：本地自制主题共用的引擎（Amrit 的私人版本，不来自上游）
+// 一个主题页面只需要：
+//   <script>window.SCAPE = { bg, defaults, fieldKeys?, glsl, step?(dt, t), objects? }</script>
+//   <script src="scape-core.js"></script><script src="share.js"></script>
+// 着色器分两遍：scene(p) 只在图标挪动 / 参数变化时画进缓存（静态），live(p, base) 每帧画动的东西（30fps）。
+// 场：field(p) < 0 表示靠近图标 / 小组件（边界在 0），和草地、沙滩主题同一套算法。
+// 消息（宿主 / 设置窗口）：icons {r, w, vis} / settings / reset / pause，和其他主题一致。
+'use strict';
+
+const QS = new URLSearchParams(location.search);
+const SAFE = (v => v.length === 4 && v.every(n => Number.isFinite(n) && n >= 0) ? { t: v[0], r: v[1], b: v[2], l: v[3] } : { t: 0, r: 0, b: 48, l: 0 })
+  ((QS.get('safe') || '').split(',').filter(s => s !== '').map(Number));
+const CELL_W = 76, CELL_H = 100, GRID_X0 = SAFE.l + 4, GRID_Y0 = SAFE.t + 6, TASKBAR = SAFE.b;
+const WALL = QS.has('wallpaper'), PREVIEW = QS.has('preview'), DEMO = !(WALL || PREVIEW);
+const SC = window.SCAPE;
+const P = Object.assign({ sigma: 80, warp: 34, adaptive: 1, night: 0 }, SC.defaults);
+const DEFAULTS = Object.assign({}, P);
+if (DEMO) for (const k in P) if (QS.has(k)) P[k] = +QS.get(k);   // 直接打开页面调试：?night=1&sigma=100
+const STEP = 5, MORPH_MS = 1800;
+let seed = QS.has('seed') ? (+QS.get('seed') | 0) : (Math.random() * 1e6) | 0;
+
+/* ---------- 样式与画布 ---------- */
+document.head.insertAdjacentHTML('beforeend', `<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: ${SC.bg || '#333'}; }
+  #art { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #ghosts { position: fixed; inset: 0; pointer-events: none; }
+  .ghost { position: absolute; }
+  .ghost.widget { border-radius: 16px; background: rgba(255,255,255,.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
+  .ghost i { position: absolute; left: 50%; top: 4px; width: 48px; height: 48px; margin-left: -24px; border-radius: 9px; background: rgba(255,255,255,.88); box-shadow: 3px 6px 8px rgba(40,60,90,.28); }
+  .ghost b { position: absolute; left: 14%; right: 14%; top: 60px; height: 10px; border-radius: 5px; background: rgba(255,255,255,.75); }
+  body.clean #ghosts { display: none; }
+</style>`);
+const cv = document.createElement('canvas'); cv.id = 'art'; document.body.prepend(cv);
+const ghostsEl = document.createElement('div'); ghostsEl.id = 'ghosts';
+if (!WALL) document.body.appendChild(ghostsEl);
+if (QS.has('clean')) document.body.classList.add('clean');
+
+/* ---------- 噪声 ---------- */
+function hash2(x, y, k = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed + k, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, k = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, k), b = hash2(ix + 1, iy, k), c = hash2(ix, iy + 1, k), d = hash2(ix + 1, iy + 1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, k = 0) {
+  let a = 0.5, s = 0;
+  for (let i = 0; i < 4; i++) { s += a * vnoise(x, y, k + i * 7); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+function tileNoise(x, y, px, py, k) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const m = (v, p) => ((v % p) + p) % p;
+  const x0 = m(ix, px), x1 = m(ix + 1, px), y0 = m(iy, py), y1 = m(iy + 1, py);
+  const a = hash2(x0, y0, k), b = hash2(x1, y0, k), c = hash2(x0, y1, k), d = hash2(x1, y1, k);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function tileFbm(u, v, periods, k) {
+  let s = 0, w = 0.5, tw = 0;
+  for (let i = 0; i < periods.length; i++) { s += w * tileNoise(u * periods[i], v * periods[i], periods[i], periods[i], k + i * 13); tw += w; w *= 0.5; }
+  return s / tw;
+}
+function makeNoiseImage() {
+  const S = 256, d = new Uint8Array(S * S * 4);
+  const chans = [[8, 16, 32, 64], [8, 16, 32, 64], [8, 16, 32], [16, 32, 64, 128]];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = (y * S + x) * 4;
+    for (let c = 0; c < 4; c++) d[i + c] = Math.min(Math.max((tileFbm(u, v, chans[c], 100 + c * 50) - 0.5) * 1.9 + 0.5, 0), 1) * 255;
+  }
+  return { S, d };
+}
+
+/* ---------- 场（CPU）：s < 0 靠近图标 ---------- */
+let W = innerWidth, H = innerHeight, Gw = 1, Gh = 1, NZ = null;
+function buildNoise() {
+  NZ = { wx: new Float32Array(Gw * Gh), wy: new Float32Array(Gw * Gh) };
+  for (let gy = 0; gy < Gh; gy++) for (let gx = 0; gx < Gw; gx++) {
+    const i = gy * Gw + gx, x = gx * STEP, y = gy * STEP;
+    NZ.wx[i] = fbm(x * 0.0028, y * 0.0028, 1) - 0.47;
+    NZ.wy[i] = fbm(x * 0.0028, y * 0.0028, 2) - 0.47;
+  }
+}
+function computeField(rects) {
+  const N = Gw * Gh, f1 = new Float32Array(N);
+  const sig = P.sigma, is1 = 1 / (sig * sig), wa = P.warp * 2.2, wmax = wa * 0.5;
+  for (const r of rects) {
+    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
+    const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const i = gy * Gw + gx;
+      const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
+      let dx = Math.abs(qx - r.cx) - r.hw * 0.5, dy = Math.abs(qy - r.cy) - r.hh * 0.5;
+      if (dx < 0) dx = 0; if (dy < 0) dy = 0;
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+    }
+  }
+  const c0 = Math.sqrt(-Math.log(0.35)), s = new Float32Array(N), fMin = Math.exp(-30);
+  for (let i = 0; i < N; i++) {
+    const g = Math.log(Math.max(f1[i], fMin));
+    s[i] = sig * (Math.sqrt(Math.max(-g, 0)) - c0) - sig * 0.6 * Math.max(g, 0);
+  }
+  return { s };
+}
+function sampleArr(a, x, y) {
+  const fx = Math.min(Math.max(x / STEP, 0), Gw - 1.001), fy = Math.min(Math.max(y / STEP, 0), Gh - 1.001);
+  const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, i = iy * Gw + ix;
+  return (a[i] * (1 - tx) + a[i + 1] * tx) * (1 - ty) + (a[i + Gw] * (1 - tx) + a[i + Gw + 1] * tx) * ty;
+}
+
+/* ---------- 着色器 ---------- */
+const VS = `#version 300 es
+void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+const PRELUDE = `
+precision highp float;
+uniform sampler2D uNoise, uFA, uFB, uStatic;
+uniform vec2 uRes, uGrid;
+uniform float uScale, uSeed, uStep, uMix, uTime, uNight;
+uniform vec4 uSafe;            // 上、右、下、左（CSS px）
+uniform float uP[8];           // 主题参数（SCAPE.uni 列出的键）
+uniform vec4 uObj[48];         // 小物体（SCAPE.objects）
+uniform int uObjN;
+out vec4 o;
+float hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+vec4 N(vec2 p, float scale) { return texture(uNoise, p / scale + uSeed * 0.013); }
+float fieldTex(sampler2D t, vec2 p) { return texture(t, (p / uStep + 0.5) / uGrid).r; }
+float field(vec2 p) { return mix(fieldTex(uFA, p), fieldTex(uFB, p), uMix); }
+float segD(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+float grain(vec2 p) { return hash2(floor(p * max(uScale, 1.0))) - 0.5; }
+vec4 stat(vec2 p) { return texture(uStatic, vec2(p.x, uRes.y - p.y) / uRes); }   // 读静态缓存（CSS px）
+vec3 moon(vec3 col, float n) {                                                // 通用月光调色
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  vec3 m = mix(vec3(lum), col, 0.35) * vec3(0.46, 0.52, 0.64);
+  m += vec3(0.04, 0.045, 0.06) * smoothstep(0.6, 0.95, lum);
+  return mix(col, m, n);
+}
+`;
+const MAIN = `
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
+#ifdef STATIC_PASS
+  o = scene(p);
+#else
+  vec4 b = texelFetch(uStatic, ivec2(gl_FragCoord.xy), 0);
+  o = vec4(live(p, b), 1.0);
+#endif
+}`;
+
+const gl = cv.getContext('webgl2', { antialias: false });
+function program(defs) {
+  const mk = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); throw new Error('shader'); }
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, '#version 300 es\n' + defs + PRELUDE + SC.glsl + MAIN));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
+  const U = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
+  return { p, U };
+}
+const PS = program('#define STATIC_PASS\n'), PL = program('');
+gl.bindVertexArray(gl.createVertexArray());
+
+let noiseTex = null;
+function buildNoiseTex() {
+  const { S, d } = makeNoiseImage();
+  noiseTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+}
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+function toHalf(v) {
+  f32[0] = v; const x = u32[0];
+  const sign = (x >>> 16) & 0x8000, e = ((x >>> 23) & 0xff) - 112, m = x & 0x7fffff;
+  if (e <= 0) return sign; if (e >= 31) return sign | 0x7c00;
+  return sign | (e << 10) | (m >>> 13);
+}
+const ftex = [null, null];
+let fromI = 0, toI = 0, morphT0 = -1e9, morphDur = MORPH_MS, FA = null, FB = null, curMix = 1;
+function allocField() {
+  for (let i = 0; i < 2; i++) {
+    if (ftex[i]) gl.deleteTexture(ftex[i]);
+    ftex[i] = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, Gw, Gh, 0, gl.RED, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+}
+function uploadField(i, Fd) {
+  const d = new Uint16Array(Gw * Gh);
+  for (let k = 0; k < d.length; k++) d[k] = toHalf(Fd.s[k]);
+  gl.bindTexture(gl.TEXTURE_2D, ftex[i]);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
+}
+
+/* ---------- 图标 / 小组件 ---------- */
+let icons = [], widgets = [];
+// computeField 里用的是 hw * 0.5 当核心半宽：图标小，这样刚好；大的小组件会只剩一半，景色缩在小组件框里面（Amrit 反馈）。
+// 所以小组件按整个矩形再往外放一点算，让场的边界和图标一样伸到框外面
+const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: Math.max(2, ic.w / 2 - 4), hh: Math.max(2, ic.h / 2 - 2) }))
+  .concat(widgets.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w + P.sigma * 0.3, hh: ic.h + P.sigma * 0.3 })));
+const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
+function commit(fromEmpty = false) {
+  const nf = computeField(P.adaptive ? iconRects() : []);
+  const target = 1 - toI;
+  if (fromEmpty || !FA || !FB) { FA = computeField([]); uploadField(toI, FA); }
+  else if (curMix < 1) {
+    const s = new Float32Array(FB.s.length), a = 1 - curMix;
+    for (let i = 0; i < s.length; i++) s[i] = FA.s[i] * a + FB.s[i] * curMix;
+    FA = { s }; uploadField(toI, FA);
+  } else FA = FB;
+  FB = nf; uploadField(target, FB);
+  fromI = toI; toI = target; curMix = 0;
+  morphT0 = performance.now(); morphDur = fromEmpty ? 2600 : MORPH_MS;
+  cacheOK = false;
+  if (SC.onField) SC.onField();
+}
+function refresh() {
+  FA = FB = computeField(P.adaptive ? iconRects() : []);
+  uploadField(toI, FB); fromI = toI; curMix = 1; morphT0 = -1e9; cacheOK = false;
+  if (SC.onField) SC.onField();
+}
+function drawGhosts() {
+  ghostsEl.innerHTML = icons.map(ic => `<div class="ghost" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"><i></i><b></b></div>`).join('')
+    + widgets.map(ic => `<div class="ghost widget" style="left:${ic.x}px;top:${ic.y}px;width:${ic.w}px;height:${ic.h}px"></div>`).join('');
+}
+
+/* ---------- 静态缓存 ---------- */
+let cacheOK = false, sFbo = null, sTex = null, sW = 0, sH = 0;
+function ensureStatic() {
+  if (sTex && sW === cv.width && sH === cv.height) return;
+  sW = cv.width; sH = cv.height; cacheOK = false;
+  if (sTex) gl.deleteTexture(sTex);
+  if (!sFbo) sFbo = gl.createFramebuffer();
+  sTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, sTex);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, sW, sH);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, sFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sTex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+/* ---------- 尺寸 / 主循环 ---------- */
+function resize() {
+  W = innerWidth; H = innerHeight;
+  const scale = PREVIEW ? 0.45 : Math.min(devicePixelRatio || 1, 2);
+  const box = cv.getBoundingClientRect();
+  cv.width = Math.round((box.width || W) * scale); cv.height = Math.round((box.height || H) * scale); cv._scale = scale;
+  Gw = Math.ceil(W / STEP) + 2; Gh = Math.ceil(H / STEP) + 2;
+  buildNoise(); allocField(); cacheOK = false;
+}
+let nightCur = -1, nightNow = 0;
+function nightTarget() {
+  if (P.night === 1) return 1;
+  if (P.night !== 2) return 0;
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+  const s = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  return Math.max(s(18.5, 20, h), 1 - s(5, 6.5, h));
+}
+const T0 = performance.now();
+let lastT = 0, paused = false, frameN = 0, lastDraw = 0;
+const objBuf = new Float32Array(48 * 4);
+function setUniforms({ U }, now, live) {
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ftex[fromI]);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, ftex[toI]);
+  gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uFA, 1); gl.uniform1i(U.uFB, 2);
+  if (live && U.uStatic) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sTex); gl.uniform1i(U.uStatic, 3); }
+  gl.uniform2f(U.uRes, cv.width / cv._scale, cv.height / cv._scale);
+  gl.uniform2f(U.uGrid, Gw, Gh);
+  gl.uniform1f(U.uScale, cv._scale);
+  gl.uniform1f(U.uSeed, (seed % 997) * 0.37);
+  gl.uniform1f(U.uStep, STEP);
+  gl.uniform1f(U.uMix, curMix);
+  gl.uniform1f(U.uTime, (now - T0) / 1000);
+  gl.uniform1f(U.uNight, nightNow);
+  gl.uniform4f(U.uSafe, SAFE.t, SAFE.r, SAFE.b, SAFE.l);
+  if (U.uP) gl.uniform1fv(U.uP, (SC.uni || []).map(k => +P[k] || 0).concat([0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8));
+  if (U.uObj) {
+    const list = SC.objects || [];
+    const n = Math.min(48, list.length);
+    objBuf.fill(0);
+    for (let i = 0; i < n; i++) objBuf.set(list[i], i * 4);
+    gl.uniform4fv(U.uObj, objBuf);
+    gl.uniform1i(U.uObjN, n);
+  }
+}
+function draw(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - (lastDraw || now)) / 1000)); lastDraw = now;
+  const t = nightTarget();
+  nightNow = nightCur < 0 ? t : nightCur + (t - nightCur) * Math.min(1, dt * 1.2); nightCur = nightNow;
+  ensureStatic();
+  const morphing = curMix < 1;
+  if (!cacheOK || morphing) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sFbo);
+    gl.viewport(0, 0, sW, sH);
+    gl.useProgram(PS.p); setUniforms(PS, now, false);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    cacheOK = !morphing;
+  }
+  gl.viewport(0, 0, cv.width, cv.height);
+  gl.useProgram(PL.p); setUniforms(PL, now, true);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (paused) { lastT = 0; return; }
+  if (now - lastT < 31) return;                      // 30fps
+  const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
+  lastT = now; frameN++;
+  const e = Math.min(Math.max((now - morphT0) / morphDur, 0), 1);
+  curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
+  if (SC.step) SC.step(dt, (now - T0) / 1000);
+  draw(now);
+}
+
+/* ---------- 设置 / 消息 ---------- */
+let iconsSeen = DEMO;
+function reseed(v) { seed = v; buildNoise(); if (SC.onSeed) SC.onSeed(); if (iconsSeen) commit(true); }
+function applySettings(v) {
+  if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);
+  let field = false, adaptiveChanged = false, any = false;
+  for (const k in v) {
+    if (k === 'seed' || !(k in DEFAULTS) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if (k === 'night' && ![0, 1, 2].includes(v[k])) continue;
+    if (k === 'adaptive' && v[k] !== 0 && v[k] !== 1) continue;
+    P[k] = v[k]; any = true;
+    if (k === 'adaptive') adaptiveChanged = true;
+    if (k === 'sigma' || k === 'warp' || (SC.fieldKeys || []).includes(k)) field = true;
+  }
+  if (!any) return;
+  if (adaptiveChanged && FB) commit(); else if (field && FB) refresh();
+  cacheOK = false;
+  if (SC.onSettings) SC.onSettings();
+}
+function demoLayout() {
+  icons = [];
+  const rows = Math.max(1, Math.floor((H - TASKBAR - GRID_Y0) / CELL_H));
+  const at = (c, r) => icons.push({ x: GRID_X0 + c * CELL_W, y: GRID_Y0 + r * CELL_H, w: 76, h: 92 });
+  for (let r = 0; r < Math.min(rows, 7); r++) at(0, r);
+  for (let r = 0; r < Math.min(rows, 4); r++) at(1, r);
+  const cc = Math.floor((W - SAFE.r - GRID_X0) / CELL_W * 0.55), cr = Math.floor(rows * 0.45);
+  at(cc, cr); at(cc + 1, cr); at(cc, cr + 1);
+  widgets = [{ x: W - SAFE.r - 360, y: SAFE.t + 24, w: 330, h: 160 }];
+  drawGhosts();
+}
+function startHosted() {
+  commit(true);
+  let first = true;
+  const settlePaused = () => { if (!paused || !iconsSeen) return; curMix = 1; morphT0 = -1e9; draw(performance.now()); };
+  const handle = m => {
+    if (m.t === 'pause') {
+      const next = PREVIEW ? false : !!m.v;
+      if (next === paused) return;
+      if (!next && curMix < 1) { const pr = curMix < 0.5 ? Math.sqrt(curMix / 2) : 1 - Math.sqrt((1 - curMix) / 2); morphT0 = performance.now() - pr * morphDur; }
+      paused = next; if (paused) settlePaused();
+      return;
+    }
+    if (m.t === 'settings') { applySettings(m.v || {}); if (paused) draw(performance.now()); return; }
+    if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); if (paused) draw(performance.now()); return; }
+    if (m.t !== 'icons') return;
+    const k = window.devicePixelRatio || 1;
+    const rect = ([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k });
+    const valid = a => Array.isArray(a) ? a.filter(q => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite) && q[2] > q[0] && q[3] > q[1]) : [];
+    icons = m.vis ? valid(m.r).map(rect) : [];
+    widgets = valid(m.w).map(rect);
+    if (PREVIEW) drawGhosts();
+    iconsSeen = true;
+    commit(first); first = false;
+    settlePaused();
+  };
+  if (PREVIEW) {
+    addEventListener('message', ev => { if (ev.source === parent) { try { handle(typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data); } catch {} } });
+    parent.postMessage(JSON.stringify({ t: 'ready' }), '*');
+    return;
+  }
+  const host = window.chrome && window.chrome.webview;
+  if (!host) return;
+  host.addEventListener('message', ev => { let m; try { m = JSON.parse(ev.data); } catch { return; } if (m && typeof m === 'object') handle(m); });
+  host.postMessage('ready');
+}
+let resizeT = 0;
+addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(() => { resize(); if (DEMO) demoLayout(); refresh(); if (SC.onResize) SC.onResize(); }, 100);
+});
+
+window.__dbg = {
+  P, get icons() { return icons; }, commit, refresh,
+  bench() {
+    const px = new Uint8Array(4), ts = [], tsS = [];
+    for (let i = 0; i < 8; i++) { cacheOK = false; let a = performance.now(); draw(performance.now()); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); tsS.push(performance.now() - a);
+      a = performance.now(); draw(performance.now()); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ts.push(performance.now() - a); }
+    ts.sort((a, b) => a - b); tsS.sort((a, b) => a - b);
+    return { live: +ts[4].toFixed(2), withStatic: +tsS[4].toFixed(2), canvas: cv.width + 'x' + cv.height };
+  },
+  // 缩略图：按画布中间裁成 w×h，返回 dataURL（不含示例图标）
+  thumb(w = 560, h = 298, type = 'image/webp', q = 0.86) {
+    cacheOK = false; draw(performance.now());
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const sw = cv.width, sh = cv.height, k = Math.max(w / sw, h / sh);
+    c.getContext('2d').drawImage(cv, (w - sw * k) / 2, (h - sh * k) / 2, sw * k, sh * k);
+    return c.toDataURL(type, q);
+  },
+};
+
+resize();
+buildNoiseTex();
+nightNow = nightCur = nightTarget();
+if (SC.init) SC.init();
+if (DEMO) { demoLayout(); commit(true); }
+else startHosted();
+requestAnimationFrame(frame);

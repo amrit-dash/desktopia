@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktopia · Alien World</title>
+<!-- 外星球（自制）：俯看一颗紫色星球。图标站在淡紫色的台地上（悬崖、投影、碎石），低处是彩色沙丘、裂缝和发光的池子；
+     触手植物随风摆、囊状植物一胀一缩；六足小生物成群走（boids），一只大个子慢悠悠啃食，幼崽跟在后面；
+     飞碟偶尔落下光束，把一只小生物吸走；白天两个太阳，夜里两个月亮，所有植物、裂缝和池子都泛生物荧光 -->
+</head>
+<body>
+<script src="scape-life.js"></script>
+<script>
+window.SCAPE = {
+  bg: '#3c2650',
+  defaults: { sigma: 66, warp: 44, flora: 0.6, critters: 1, ufo: 1 },
+  uni: ['flora'],
+  glsl: `
+#define FLORA uP[0]
+const vec2 LD = vec2(-0.6, -0.8);        // 朝向光源的方向（左上）
+const vec2 CLV = vec2(3.0, 11.0);        // 悬崖脚相对顶面的位移（崖面在下方）
+
+// 台地顶面距离（<0 在台地上）：图标场 + 低频与高频的岩石边缘；再加几座远离图标的孤丘
+float terr(vec2 p) {
+  float f = field(p);
+  float s = f + (N(p, 170.0).g - 0.5) * 16.0 + (N(p, 57.0).b - 0.5) * 6.0;
+  float n = N(p + 900.0, 700.0).r + (N(p, 90.0).b - 0.5) * 0.05;
+  float b = max((0.60 - n) / 0.012, 90.0 - f);
+  return min(s, b);
+}
+float poolD(vec2 p) { return 0.80 - (N(p + 77.0, 520.0).r * 0.85 + N(p + 13.0, 140.0).g * 0.15); }
+
+// 植物种在哪：台地脚下一圈、池子边上、一片片的绿洲
+float dens(vec2 cp) {
+  float sT = min(terr(cp), terr(cp - CLV));
+  if (sT < 18.0) return 0.0;
+  float pd = poolD(cp);
+  if (pd < 0.004) return 0.0;
+  float rim = ss(18.0, 28.0, sT) * ss(80.0, 46.0, sT) * 0.8;
+  float oasis = ss(0.50, 0.64, N(cp, 420.0).g) * 0.6;
+  float near = ss(0.14, 0.05, pd) * 0.9;
+  return min(rim + oasis + near, 1.0);
+}
+
+// 地面：岩石底色 + 彩色沙丘（背风面陡、迎风面缓）
+vec3 ground(vec2 p) {
+  float sandM = ss(0.47, 0.57, N(p + 300.0, 1000.0).g);
+  float hue = N(p + 500.0, 850.0).r;
+  vec3 sand = mix(mix(vec3(0.60, 0.38, 0.54), vec3(0.80, 0.58, 0.52), ss(0.40, 0.55, hue)), vec3(0.42, 0.56, 0.62), ss(0.58, 0.68, hue));
+  vec3 rock = mix(vec3(0.33, 0.21, 0.41), vec3(0.45, 0.30, 0.50), N(p, 260.0).r);
+  rock *= 0.90 + 0.18 * N(p, 38.0).g;
+  float w = dot(p, vec2(0.8, 0.6)) / 52.0 + (N(p, 420.0).r - 0.5) * 11.0 + (N(p, 120.0).b - 0.5) * 1.8;
+  float f = fract(w);
+  float l = mix(0.35, -1.0, ss(0.74, 0.79, f));
+  l = mix(l, 0.35, ss(0.93, 1.0, f));
+  float crest = ss(0.70, 0.77, f) * (1.0 - ss(0.77, 0.80, f));
+  sand *= 1.0 + 0.16 * l + 0.08 * crest;
+  return mix(rock, sand, sandM);
+}
+
+vec4 scene(vec2 p) {
+  float s = terr(p);
+  float sF = terr(p - CLV);
+  float glow = 0.0;
+  vec3 col = ground(p);
+  float sandM = ss(0.47, 0.57, N(p + 300.0, 1000.0).g);
+
+  // 陨石坑：只在岩石地带，亮边在左上
+  {
+    vec2 c = floor(p / 190.0), cp = (c + 0.3 + 0.4 * vec2(hash2(c), hash2(c + 1.0))) * 190.0;
+    float r = 16.0 + 26.0 * hash2(c + 2.0);
+    vec2 q = p - cp;
+    float d = length(q) - r;
+    if (hash2(c + 3.0) < 0.35 && d < 8.0 && field(cp) > r + 30.0) {
+      float lit = dot(normalize(q + 0.01), LD);
+      col *= 1.0 - 0.28 * ss(0.0, -r, d) * (0.6 - 0.5 * lit) * (1.0 - sandM * 0.5);
+      col *= 1.0 + 0.16 * lit * ss(5.0, 0.0, abs(d));
+    }
+  }
+
+  // 裂缝：窄窄的、有宽有窄，里面透出洋红的光
+  {
+    float n = N(p + 40.0, 520.0).g;
+    float gr = length(vec2(N(p + vec2(2.0, 40.0), 520.0).g - n, N(p + vec2(0.0, 42.0), 520.0).g - n)) / 2.0;
+    float dpx = abs(n - 0.5) / max(gr, 0.003);
+    float zone = ss(0.50, 0.62, N(p + 5.0, 900.0).a) * (1.0 - sandM * 0.6);
+    float cr = ss(2.6, 0.7, dpx) * zone;
+    col = mix(col, col * 0.35, cr * 0.8);
+    float core = ss(1.1, 0.2, dpx) * zone;
+    col = mix(col, vec3(0.70, 0.22, 0.62), core * 0.8);
+    glow = max(glow, core * 0.55);
+  }
+
+  // 池子：湿泥岸 → 浅水 → 深处泛紫；岸边一圈发光的藻
+  float pd = poolD(p);
+  if (pd < 0.04 && sF > 20.0) {
+    col = mix(col, col * 0.60, ss(0.04, 0.0, pd) * 0.7);
+    if (pd < 0.0) {
+      float dep = ss(0.0, -0.09, pd);
+      vec3 liq = mix(vec3(0.24, 0.62, 0.64), vec3(0.07, 0.27, 0.40), dep);
+      liq = mix(liq, vec3(0.22, 0.16, 0.50), ss(-0.06, -0.12, pd) * 0.6);
+      liq += vec3(0.45, 0.85, 0.80) * ss(-0.012, 0.0, pd) * 0.22;
+      col = mix(col, liq, ss(0.0, -0.005, pd));
+      glow = max(glow, ss(0.0, -0.05, pd) * 0.45 + ss(-0.02, 0.0, pd) * 0.1);
+    }
+  }
+
+  // 台地的投影和崖脚的暗角
+  vec3 shTint = vec3(0.60, 0.50, 0.78);
+  col = mix(col, col * shTint, ss(6.0, -14.0, terr(p - CLV - vec2(10.0, 16.0))) * 0.55);
+  col *= 1.0 - 0.30 * ss(9.0, -1.0, sF);
+
+  // 崖脚的碎石
+  if (sF > -1.0 && sF < 16.0) {
+    vec2 g = p / 7.0, id = floor(g), f = fract(g);
+    float h = hash2(id + 31.0);
+    if (h < 0.26 * (1.0 - ss(4.0, 16.0, sF))) {
+      vec2 rp = 0.35 + 0.3 * vec2(hash2(id + 32.0), hash2(id + 33.0));
+      float rr = 1.0 + 1.0 * hash2(id + 34.0);
+      vec2 dq = (f - rp) * 7.0;
+      col = mix(col, col * 0.55, ss(2.0, -0.5, length(dq - vec2(1.0, 1.4)) - rr) * 0.6);
+      float rd = length(dq) - rr;
+      col = mix(col, ground(p) * (1.05 + 0.3 * dot(normalize(dq + 0.01), LD)), ss(0.6, -0.6, rd) * 0.9);
+    }
+  }
+
+  // 悬崖：下方露出的岩壁，横向分层，每层颜色不同，越往下越暗
+  if (sF < 0.0 && s > 0.0) {
+    float lc = clamp(s / 10.0, 0.0, 1.0);
+    float yy = p.y * 0.55 + N(p, 45.0).r * 5.0;
+    float lh = hash2(vec2(floor(yy), 3.0));
+    vec3 face = mix(vec3(0.42, 0.26, 0.50), vec3(0.64, 0.40, 0.50), lh);
+    face = mix(face, vec3(0.62, 0.46, 0.44), ss(0.75, 0.95, hash2(vec2(floor(yy), 8.0))) * 0.7);
+    face *= 0.9 + 0.22 * N(vec2(p.x * 4.0, p.y * 0.7), 150.0).g;
+    face *= (0.80 - 0.30 * lc) * (1.0 - 0.18 * ss(0.12, 0.0, fract(yy)));
+    col = face;
+  }
+
+  // 台地顶面：平整的淡紫色，边沿一圈被光照亮的唇
+  if (s < 0.0) {
+    vec3 top = mix(vec3(0.80, 0.74, 0.90), vec3(0.89, 0.85, 0.95), N(p, 300.0).r);
+    top *= 0.97 + 0.06 * N(p, 80.0).a;
+    float lit = clamp((terr(p + LD * 3.0) - s) / 3.0, -1.0, 1.0);
+    top *= 1.0 + 0.10 * lit * ss(-7.0, -0.5, s) - 0.05 * ss(-3.0, 0.0, s) * (1.0 - lit);
+    vec2 g = p / 15.0, id = floor(g), f = fract(g);                          // 零星的小石子
+    if (hash2(id + 41.0) < 0.10) {
+      vec2 dq = (f - 0.5) * 15.0 * 0.5;
+      float rr = 0.9 + 0.9 * hash2(id + 42.0);
+      top = mix(top, top * 0.78, ss(1.4, -0.4, length(dq - vec2(0.8, 1.0)) - rr) * 0.5);
+      top = mix(top, top * 1.04, ss(0.5, -0.5, length(dq) - rr) * 0.8);
+    }
+    col = mix(col, top, ss(0.8, -0.8, s));
+  }
+
+  // 荧光蘑菇和水晶
+  {
+    const float G = 34.0;
+    vec2 c0 = floor(p / G);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      if (hash2(c + 3.0) > 0.55) continue;
+      vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 1.0), hash2(c + 2.0))) * G;
+      vec2 q = p - cp;
+      if (dot(q, q) > 28.0 * 28.0) continue;
+      if (hash2(c + 5.0) > dens(cp) * FLORA * 1.7) continue;
+      float kind = hash2(c + 4.0), hc = hash2(c + 6.0);
+      if (kind < 0.62) {                                // 蘑菇：一大两小
+        vec3 capc = hc < 0.38 ? vec3(0.26, 0.74, 0.80) : hc < 0.72 ? vec3(0.84, 0.36, 0.68) : vec3(0.52, 0.46, 0.88);
+        float r0 = 6.0 + 6.0 * hash2(c + 7.0);
+        float a1 = hash2(c + 8.0) * 6.283;
+        for (int m = 2; m >= 0; m--) {
+          float fm = float(m);
+          float r = r0 * (m == 0 ? 1.0 : m == 1 ? 0.6 : 0.45);
+          vec2 off = m == 0 ? vec2(0.0) : vec2(cos(a1 + fm * 2.2), sin(a1 + fm * 2.2)) * r0 * (1.2 + 0.2 * fm);
+          vec2 qm = q - off;
+          float d = length(qm) - r;
+          col = mix(col, col * 0.52, ss(2.5, -1.5, length(qm - vec2(3.0, 4.0) * r / 10.0) - r) * 0.65);
+          if (d < 1.0) {
+            vec2 n = qm / r;
+            float rim = ss(0.72, 1.0, length(n));
+            vec3 cc = capc * (0.82 + 0.34 * dot(n, LD)) * (1.0 - 0.38 * rim * (0.6 - 0.4 * dot(n, LD)));
+            cc += 0.22 * ss(0.4, 0.0, length(n - LD * 0.35));
+            for (int k = 0; k < 4; k++) {
+              vec2 sp = (vec2(hash2(c + fm * 5.0 + float(k)), hash2(c + fm * 5.0 + float(k) + 9.0)) - 0.5) * 1.3;
+              cc = mix(cc, capc * 0.5 + 0.55, ss(0.17, 0.10, length(n - sp)) * 0.7);
+            }
+            col = mix(col, cc, ss(1.0, -1.0, d));
+            glow = max(glow, ss(1.0, -1.0, d) * 0.85);
+          }
+        }
+      } else {                                          // 水晶：几根放射状的晶柱，两个面一亮一暗
+        float best = 1e9, side = 0.0, bestAlong = 0.0;
+        vec3 cc = mix(vec3(0.56, 0.88, 0.96), vec3(0.72, 0.58, 0.96), hc);
+        float len0 = 11.0 + 11.0 * hash2(c + 9.0);
+        for (int k = 0; k < 4; k++) {
+          float ang = hash2(c + float(k) * 3.0) * 6.283;
+          vec2 dir = vec2(cos(ang), sin(ang));
+          vec2 tq = vec2(dot(q, dir), dot(q, vec2(-dir.y, dir.x)));
+          float L = len0 * (0.55 + 0.45 * hash2(c + float(k) * 5.0 + 1.0));
+          float wdt = 2.0 + 2.0 * hash2(c + float(k) * 7.0);
+          float shd = max(abs(tq.y) - wdt * (1.0 - ss(L * 0.55, L, tq.x)), max(-tq.x, tq.x - L));
+          if (shd < best) { best = shd; side = dot(vec2(-dir.y, dir.x), LD) * sign(tq.y + 0.001); bestAlong = tq.x / L; }
+        }
+                float sh2 = 1e9;
+        for (int k = 0; k < 4; k++) {
+          float ang = hash2(c + float(k) * 3.0) * 6.283;
+          vec2 dir = vec2(cos(ang), sin(ang));
+          vec2 tq = vec2(dot(q - vec2(3.5, 4.5), dir), dot(q - vec2(3.5, 4.5), vec2(-dir.y, dir.x)));
+          float L = len0 * (0.55 + 0.45 * hash2(c + float(k) * 5.0 + 1.0));
+          float wdt = 2.0 + 2.0 * hash2(c + float(k) * 7.0);
+          sh2 = min(sh2, max(abs(tq.y) - wdt * (1.0 - ss(L * 0.55, L, tq.x)), max(-tq.x, tq.x - L)));
+        }
+        col = mix(col, col * 0.55, ss(1.5, -1.0, sh2) * 0.6);
+        vec3 fc = cc * (side > 0.0 ? 1.12 : 0.66) * (0.85 + 0.25 * bestAlong);
+        fc += 0.25 * ss(0.8, 0.0, best + 0.8) * (side > 0.0 ? 1.0 : 0.0) * ss(0.4, 1.0, bestAlong);
+        col = mix(col, fc, ss(0.5, -0.5, best));
+        glow = max(glow, ss(0.5, -0.5, best) * 0.8);
+      }
+    }
+  }
+
+  // 触手植物、囊状植物的根：这里只画一小块暗土，本体在 live 里
+  {
+    const float G = 46.0;
+    vec2 c0 = floor(p / G);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      if (hash2(c + 11.0) > 0.42) continue;
+      vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 12.0), hash2(c + 13.0))) * G;
+      vec2 q = p - cp;
+      if (dot(q, q) > 100.0) continue;
+      if (hash2(c + 14.0) > dens(cp) * FLORA * 1.6) continue;
+      col = mix(col, col * 0.5, ss(7.0, 2.0, length(q)) * 0.6);
+    }
+  }
+  col *= 1.0 + grain(p) * 0.025;
+  return vec4(col, glow);
+}
+
+/* ---------- 动的东西 ---------- */
+
+// 触手植物：5 根分三节的细须，各自随风摆；返回到须的有向距离和到须尖的距离
+void tendril(vec2 q, float ph, float hs, out float d, out float dTip) {
+  d = 1e9; dTip = 1e9;
+  for (int k = 0; k < 5; k++) {
+    float fk = float(k);
+    float a = fk * 1.2566 + (hash2(vec2(fk, hs * 17.0)) - 0.5) * 0.7 + hs * 6.283;
+    float L = 5.5 + 3.0 * hash2(vec2(fk + 3.0, hs * 23.0));
+    float curl = (hash2(vec2(fk + 7.0, hs * 31.0)) - 0.5) * 0.9;
+    vec2 pt = vec2(0.0);
+    for (int j = 0; j < 3; j++) {
+      float fj = float(j);
+      a += curl + 0.24 * sin(uTime * 1.0 + ph + fj * 0.8 + fk) * (0.5 + fj * 0.5);
+      vec2 nx = pt + vec2(cos(a), sin(a)) * L;
+      d = min(d, segD(q, pt, nx) - (1.7 - fj * 0.45));
+      pt = nx;
+    }
+    dTip = min(dTip, length(q - pt));
+  }
+}
+// 囊状植物：中间一个大囊、周围几个小囊，一胀一缩，里面的光跟着脉动
+void pods(vec2 q, float ph, float hs, inout vec3 col, inout vec3 emit) {
+  vec3 skin = mix(vec3(0.86, 0.46, 0.58), vec3(0.50, 0.62, 0.92), step(0.5, fract(hs * 7.0)));
+  vec3 coreC = mix(vec3(0.70, 1.0, 0.80), vec3(1.0, 0.80, 0.55), step(0.7, fract(hs * 3.0)));
+  float stem = 1e9;
+  for (int k = 1; k < 4; k++) {
+    float a = float(k) * 2.1 + hs * 6.283;
+    stem = min(stem, segD(q, vec2(0.0), vec2(cos(a), sin(a)) * 9.5));
+  }
+  col = mix(col, vec3(0.14, 0.30, 0.36), ss(1.2, 0.3, stem) * 0.9);
+  for (int k = 3; k >= 0; k--) {
+    float fk = float(k);
+    float a = fk * 2.1 + hs * 6.283;
+    vec2 c = k == 0 ? vec2(0.0) : vec2(cos(a), sin(a)) * 9.5;
+    float r0 = k == 0 ? 7.0 : 4.2 + 1.4 * hash2(vec2(fk, hs * 13.0));
+    float pu = 0.5 + 0.5 * sin(uTime * 1.3 + ph + fk * 1.7);
+    float r = r0 * (1.0 + 0.09 * pu);
+    vec2 qm = q - c;
+    col = mix(col, col * 0.5, ss(2.5, -1.0, length(qm - vec2(2.2, 3.0)) - r) * 0.6);
+    if (length(qm) < r + 1.5) {
+      vec2 n = qm / r;
+      float ln = length(n);
+      vec3 cc = skin * (0.80 + 0.35 * dot(n, LD)) * (1.0 - 0.30 * ss(0.7, 1.0, ln));
+      float core = ss(0.65, 0.0, ln) * (0.30 + 0.70 * pu);
+      cc = mix(cc, coreC, core * 0.75);
+      cc += 0.35 * ss(0.25, 0.0, length(n - LD * 0.5));
+      col = mix(col, cc, ss(1.0, -0.6, length(qm) - r));
+    }
+    emit += coreC * exp(-dot(qm, qm) / (r * r * 1.6)) * (0.25 + 0.75 * pu) * 0.8;
+  }
+}
+void plants(vec2 p, inout vec3 col, inout vec3 emit) {
+  const float G = 46.0;
+  vec2 c0 = floor(p / G);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 c = c0 + vec2(float(i), float(j));
+    if (hash2(c + 11.0) > 0.42) continue;
+    vec2 cp = (c + 0.2 + 0.6 * vec2(hash2(c + 12.0), hash2(c + 13.0))) * G;
+    vec2 q = p - cp;
+    if (dot(q, q) > 34.0 * 34.0) continue;
+    if (hash2(c + 14.0) > dens(cp) * FLORA * 1.6) continue;
+    float hs = hash2(c + 16.0), ph = hs * 40.0;
+    if (hash2(c + 15.0) < 0.5) {
+      float d, dt, ds, dts;
+      tendril(q - vec2(2.5, 3.5), ph, hs, ds, dts);
+      col = mix(col, col * 0.55, ss(1.2, -0.6, ds) * 0.55);
+      tendril(q, ph, hs, d, dt);
+      vec3 tipc = hs < 0.33 ? vec3(0.45, 1.0, 0.95) : hs < 0.66 ? vec3(1.0, 0.55, 0.85) : vec3(0.70, 1.0, 0.55);
+      vec3 stalk = mix(vec3(0.17, 0.38, 0.46), vec3(0.38, 0.68, 0.64), ss(6.0, 24.0, length(q)));
+      stalk *= 1.0 + 0.25 * dot(normalize(q + 0.01), LD) * 0.3;
+      col = mix(col, stalk, ss(0.7, -0.5, d));
+      float pu = 0.65 + 0.35 * sin(uTime * 1.4 + ph);
+      col = mix(col, tipc, ss(2.4, 1.2, dt) * (0.7 + 0.3 * pu));
+      col = mix(col, vec3(0.12, 0.22, 0.28), ss(3.2, 2.2, length(q)));
+      emit += tipc * (exp(-dt * dt / 18.0) * 0.8 + ss(2.4, 1.2, dt)) * pu;
+    } else {
+      pods(q, ph, hs, col, emit);
+    }
+  }
+}
+
+// 六足虫：q 是身体坐标（x 朝前，身长约 14），sc 缩放，gait 步相位，graze 低头吃草；kind 0 小生物 1 大个子 2 幼崽
+float bodyD(vec2 q, float hb) {
+  float a = length((q - vec2(-4.6, 0.0)) / vec2(5.4, 3.7)) - 1.0;
+  float t = length((q - vec2(0.9, 0.0)) / vec2(3.7, 3.0)) - 1.0;
+  float h = length(q - vec2(5.4 + hb, 0.0)) - 2.3;
+  return min(min(a * 3.5, t * 3.0), h);
+}
+void hexapod(vec2 p, vec2 pos, float hd, float sc, float gait, float graze, float kind, float vis, inout vec3 col, inout vec3 emit) {
+  vec2 dp = p - pos;
+  if (dot(dp, dp) > 17.0 * 17.0 * sc * sc) return;
+  vec2 q = rot(dp, -hd) / sc;
+  float aa = 0.9 / sc;
+  vec2 ldl = rot(LD, -hd);
+  vec3 body = kind < 0.5 ? vec3(0.90, 0.60, 0.28) : vec3(0.30, 0.22, 0.52);
+  vec3 acc = kind < 0.5 ? vec3(0.25, 0.80, 0.78) : vec3(0.82, 0.56, 0.95);
+  if (kind > 1.5) { body = vec3(0.42, 0.34, 0.66); acc = vec3(0.45, 0.90, 0.95); }
+  float hb = graze * 1.3 * abs(sin(uTime * 3.0));
+  float sd = bodyD(rot(dp - vec2(1.6, 2.2) * sc, -hd) / sc, hb);
+  col = mix(col, col * 0.52, ss(1.6 * aa, -1.0 * aa, sd) * 0.6 * vis);
+  float legd = 1e9;
+  for (int i = 0; i < 3; i++) {
+    float xa = 2.4 - float(i) * 2.0;
+    for (int sg = 0; sg < 2; sg++) {
+      float sgn = sg == 0 ? 1.0 : -1.0;
+      float ph = gait + 3.1416 * (float(i) + float(sg));
+      float sw = sin(ph), lift = max(0.0, cos(ph));
+      vec2 hip = vec2(xa, sgn * 2.2);
+      vec2 foot = vec2(xa + float(1 - i) * 1.6 + sw * 2.6 * (1.0 - graze), sgn * (8.8 - lift * 1.2));
+      vec2 knee = vec2(mix(hip.x, foot.x, 0.35) + float(1 - i), sgn * (7.0 + lift * 1.6));
+      legd = min(legd, min(segD(q, hip, knee), segD(q, knee, foot)));
+    }
+  }
+  float lw = kind > 0.5 && kind < 1.5 ? 0.95 : 0.75;
+  col = mix(col, body * 0.42, ss(lw + aa * 0.5, lw - aa * 0.5, legd) * vis);
+  float ab = length((q - vec2(-4.6, 0.0)) / vec2(5.4, 3.7));
+  float th = length((q - vec2(0.9, 0.0)) / vec2(3.7, 3.0));
+  float hd2 = length(q - vec2(5.4 + hb, 0.0)) / 2.3;
+  float e = aa / 3.5;
+  vec3 cab = body * (0.80 + 0.28 * dot((q - vec2(-4.6, 0.0)) / vec2(5.4, 3.7), ldl) - 0.10 * ab * ab);
+  float band = ss(0.35, 0.55, abs(sin(q.x * 1.8 + 0.6)));
+  cab = mix(cab, acc * 0.9, (kind < 0.5 ? (1.0 - band) * 0.55 : (1.0 - band) * 0.25) * ss(0.95, 0.5, abs(q.y) / 3.7));
+  col = mix(col, cab, ss(1.0 + e, 1.0 - e, ab) * vis);
+  vec3 cth = body * (0.92 + 0.25 * dot((q - vec2(0.9, 0.0)) / vec2(3.7, 3.0), ldl)) * (kind < 0.5 ? 1.05 : 1.15);
+  col = mix(col, cth, ss(1.0 + e, 1.0 - e, th) * vis);
+  vec3 chd = body * (0.95 + 0.3 * dot(normalize(q - vec2(5.4, 0.0) + 0.01), ldl));
+  col = mix(col, chd, ss(1.0 + e, 1.0 - e, hd2) * vis);
+  if (kind > 0.5 && kind < 1.5) {                          // 大个子：背甲分节 + 犄角 + 一排会呼吸的荧光斑
+    float seam = ss(0.30, 0.0, abs(fract(q.x * 0.55 + 0.2) - 0.5) - 0.44) * ss(1.0, 0.8, ab);
+    col = mix(col, body * 0.55, seam * 0.5 * vis);
+    float horn = min(segD(q, vec2(6.6, 1.2), vec2(10.0, 3.6)), segD(q, vec2(10.0, 3.6), vec2(13.2, 2.8)));
+    horn = min(horn, min(segD(q, vec2(6.6, -1.2), vec2(10.0, -3.6)), segD(q, vec2(10.0, -3.6), vec2(13.2, -2.8))));
+    col = mix(col, vec3(0.80, 0.72, 0.90), ss(0.7 + aa * 0.5, 0.7 - aa * 0.5, horn) * vis);
+    float spots = 1e9;
+    for (int k = 0; k < 5; k++) spots = min(spots, length(q - vec2(-8.0 + float(k) * 2.4, 0.0)));
+    float pu = 0.55 + 0.45 * sin(uTime * 1.2 + pos.x * 0.01);
+    float sp = ss(0.9, 0.4, spots);
+    col = mix(col, acc, sp * 0.8 * vis);
+    emit += acc * (sp * 0.9 + exp(-spots * spots / 6.0) * 0.4) * pu * vis * (sc > 2.5 ? 1.0 : 0.6);
+  } else if (kind > 1.5) {
+    float sp = ss(1.0, 0.4, length(q - vec2(-4.6, 0.0)));
+    col = mix(col, acc, sp * 0.6 * vis);
+    emit += acc * sp * 0.5 * vis;
+  } else {
+    float spots = min(length(q - vec2(-5.8, 1.2)), min(length(q - vec2(-3.4, -1.3)), length(q - vec2(-6.4, -1.5))));
+    col = mix(col, acc, ss(0.85, 0.5, spots) * 0.8 * vis);
+  }
+  float eyes = min(length(q - vec2(6.4 + hb, 1.1)), length(q - vec2(6.4 + hb, -1.1)));
+  col = mix(col, vec3(0.5, 1.0, 0.8), ss(0.8, 0.45, eyes) * vis);
+  emit += vec3(0.4, 1.0, 0.75) * ss(1.3, 0.3, eyes) * vis * (kind > 1.5 ? 0.5 : 0.9);
+  float wv = sin(uTime * 2.6 + pos.x * 0.05);
+  float ant = min(segD(q, vec2(7.2 + hb, 0.7), vec2(10.4 + hb, 2.2 + wv * 0.9)), segD(q, vec2(7.2 + hb, -0.7), vec2(10.4 + hb, -2.2 - wv * 0.9)));
+  col = mix(col, body * 0.4, ss(0.35 + aa * 0.4, 0.2, ant) * 0.8 * vis * (kind > 0.5 && kind < 1.5 ? 0.0 : 1.0));
+}
+
+// 夜里才出来的荧光飞虫
+void mote(vec2 p, vec2 pos, float vis, inout vec3 col, inout vec3 emit) {
+  vec2 d = p - pos; float r2 = dot(d, d);
+  if (r2 > 400.0) return;
+  float fl = 0.55 + 0.45 * sin(uTime * (3.0 + 2.0 * hash2(floor(pos / 53.0))) + pos.x * 0.11 + pos.y * 0.07);
+  vec3 c = mix(vec3(0.55, 1.0, 0.85), vec3(1.0, 0.62, 0.92), step(0.5, hash2(floor(pos / 53.0) + 3.0)));
+  vec2 wing = vec2(abs(d.x) - 1.4, d.y);
+  float w = ss(1.5, 0.3, length(wing * vec2(0.8, 1.7)));
+  float a = (exp(-r2 / 1.6) + w * 0.25 * (0.5 + 0.5 * sin(uTime * 38.0 + pos.x))) * fl * vis;
+  float halo = exp(-r2 / 50.0) * fl * vis;
+  col += c * (a * 0.9 + halo * 0.12);
+  emit += c * (a + halo * 0.35);
+}
+
+// 飞碟：圆盘 + 玻璃罩 + 一圈转着的灯；地上有影子；打光时一道锥形的光束落到影子的位置
+void ufo(vec2 p, vec4 ob, inout vec3 col, inout vec3 emit) {
+  float vis = fract(ob.w) / 0.99, beam = ob.z;
+  vec2 u = ob.xy, g = u + vec2(34.0, 44.0);
+  if (dot(p - u - vec2(17.0, 22.0), p - u - vec2(17.0, 22.0)) > 6400.0) return;
+  vec2 d = p - g;
+  col *= 1.0 - 0.42 * ss(30.0, 12.0, length(d * vec2(1.0, 1.25))) * vis * (1.0 - beam * 0.4);
+  vec3 bc = vec3(0.55, 1.0, 0.80);
+  if (beam > 0.01) {
+    vec2 ax = g - u; float L = length(ax); vec2 dir = ax / L;
+    vec2 pu = p - u;
+    float t = clamp(dot(pu, dir) / L, 0.0, 1.0);
+    float perp = length(pu - dir * t * L);
+    float wd = mix(11.0, 29.0, t);
+    float cone = ss(wd, wd * 0.55, perp) * (0.22 + 0.5 * t) * (0.85 + 0.15 * sin(t * 26.0 - uTime * 7.0));
+    float r = length(d * vec2(1.0, 1.2));
+    float rr = 8.0 + fract(uTime * 0.8) * 20.0;
+    float disc = ss(30.0, 20.0, r) * 0.38 + ss(2.4, 0.0, abs(r - rr)) * 0.5 * (1.0 - fract(uTime * 0.8));
+    float a = (cone + disc) * beam * vis;
+    col += bc * a * 0.55;
+    emit += bc * a * 0.9;
+  }
+  vec2 r = (p - u) / 1.35;
+  float R = length(r);
+  if (R > 31.0) return;
+  float rim = R - 28.0;
+  vec3 hull = mix(vec3(0.50, 0.54, 0.64), vec3(0.86, 0.88, 0.94), ss(26.0, 2.0, length(r + vec2(9.0, 9.0))));
+  hull *= 0.92 + 0.08 * sin(R * 1.2);
+  hull = mix(hull, vec3(0.34, 0.37, 0.48), ss(-5.0, 0.0, rim) * 0.7);
+  col = mix(col, hull, ss(0.7, -0.7, rim) * vis);
+  float ang = atan(r.y, r.x);
+  float lights = ss(2.5, 1.5, length(vec2(R - 22.0, (fract(ang / 0.5236 + uTime * 0.8) - 0.5) * 11.5)));
+  col = mix(col, vec3(1.0, 0.88, 0.40), lights * vis);
+  emit += vec3(1.0, 0.80, 0.35) * lights * vis * 0.9 + bc * ss(30.0, 22.0, R) * 0.12 * vis * (0.4 + beam);
+  float dome = length(r - vec2(-1.5, -1.5)) - 12.0;
+  vec3 gl = mix(vec3(0.35, 0.80, 0.78), vec3(0.88, 1.0, 1.0), ss(12.0, 0.0, length(r + vec2(5.0, 5.0))));
+  col = mix(col, gl, ss(0.7, -0.7, dome) * vis);
+  emit += vec3(0.4, 0.9, 0.8) * ss(12.0, 0.0, length(r)) * 0.25 * vis * (0.5 + beam);
+}
+
+vec3 live(vec2 p, vec4 b) {
+  vec3 col = b.rgb;
+  vec3 emit = vec3(0.0);
+  vec2 uv = p / uRes;
+  // 池面：缓缓流动的亮纹和一闪一闪的光点
+  float pd = poolD(p);
+  if (pd < 0.0 && terr(p - CLV) > 20.0) {
+    float rp = N(p + vec2(uTime * 6.0, uTime * 4.0), 70.0).g;
+    col += vec3(0.4, 0.9, 0.8) * ss(0.58, 0.78, rp) * 0.10 * ss(0.0, -0.02, pd);
+    vec2 g = p / 9.0, id = floor(g), f = fract(g) - 0.5;
+    float h = hash2(id + 51.0);
+    if (h < 0.06) {
+      float tw = pow(max(0.0, sin(uTime * (1.0 + h * 8.0) + h * 40.0)), 8.0);
+      float sp = ss(0.2, 0.0, length(f)) * tw;
+      col += vec3(0.8, 1.0, 0.95) * sp * (0.25 + 0.5 * uNight);
+      emit += vec3(0.5, 1.0, 0.9) * sp * 0.4;
+    }
+  }
+  plants(p, col, emit);
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    float type = floor(ob.w), vis = fract(ob.w) / 0.99;
+    if (type < 0.5 || (type > 1.5 && type < 2.5) || (type > 4.5 && type < 5.5)) {   // 小生物 / 大个子 / 幼崽：z 里打包了朝向和步相位
+      float k = floor(ob.z / 7.0 + 0.0001), hd = ob.z - k * 7.0;
+      float gr = k >= 999.5 ? 1.0 : 0.0;
+      float gait = (k - gr * 1000.0) / 999.0 * 6.2832;
+      float sc = type < 0.5 ? 1.2 : type < 2.5 ? 3.2 : 1.8;
+      float kind = type < 0.5 ? 0.0 : type < 2.5 ? 1.0 : 2.0;
+      hexapod(p, ob.xy, hd, sc, gait, gr, kind, vis, col, emit);
+    } else if (type > 2.5 && type < 3.5) {                                          // 被吸起的小生物：越升越小，腿乱蹬
+      hexapod(p, ob.xy, ob.z, 1.2 * (1.0 - 0.45 * vis), uTime * 14.0, 0.0, 0.0, 1.0, col, emit);
+      float dd = length(p - ob.xy);
+      emit += vec3(0.6, 1.0, 0.8) * exp(-dd * dd / 120.0) * 0.5;
+    } else if (type > 3.5 && type < 4.5) {
+      mote(p, ob.xy, vis, col, emit);
+    } else if (type > 0.5 && type < 1.5) {
+      ufo(p, ob, col, emit);
+    }
+  }
+  // 白天：两个太阳的暖光、移动的云影；飘着的孢子
+  float day = 1.0 - uNight;
+  col *= 1.0 + 0.10 * day * (exp(-dot(uv - vec2(0.12, 0.0), uv - vec2(0.12, 0.0)) * 3.0) - 0.4);
+  col *= 1.0 - 0.10 * day * ss(0.52, 0.72, N(p + vec2(uTime * 7.0, uTime * 3.0), 1500.0).r);
+  col *= mix(vec3(1.0), vec3(1.03, 1.0, 0.95), day);
+  {
+    vec2 q = p + vec2(uTime * 8.0, -uTime * 5.0);
+    vec2 g = q / 44.0, id = floor(g), f = fract(g) - 0.5;
+    if (hash2(id) < 0.22) {
+      vec2 o2 = (vec2(hash2(id + 1.0), hash2(id + 2.0)) - 0.5) * 0.5 + 0.12 * vec2(sin(uTime + hash2(id) * 9.0), cos(uTime * 0.8 + hash2(id) * 7.0));
+      float d = length((f - o2) * 44.0);
+      vec3 sc = mix(vec3(0.95, 0.9, 0.85), vec3(0.6, 1.0, 0.9), uNight);
+      col += sc * ss(1.8, 0.3, d) * (0.10 + 0.55 * uNight);
+    }
+  }
+  if (uNight > 0.01) {
+    // 两个月亮：大的偏冷蓝在左上，小的偏粉紫在右下；暗处保留一点颜色
+    float lum = dot(col, vec3(0.3, 0.59, 0.11));
+    vec3 base = mix(vec3(lum), col, 0.55);
+    float gA = exp(-dot(uv - vec2(0.15, 0.10), uv - vec2(0.15, 0.10)) * 2.0);
+    float gB = exp(-dot(uv - vec2(0.88, 0.90), uv - vec2(0.88, 0.90)) * 3.0);
+    vec3 tint = vec3(0.14, 0.21, 0.44) * (0.6 + 0.9 * gA) + vec3(0.30, 0.12, 0.30) * 0.55 * gB;
+    vec3 dark = base * tint * 1.35;
+    dark += vec3(0.05, 0.06, 0.10) * ss(0.55, 0.9, lum) * (0.5 + gA);       // 台地顶面被月光照得发白
+    // 池面上映着两个月亮
+    if (pd < 0.0) {
+      float m1 = exp(-dot(p - uRes * vec2(0.22, 0.2), p - uRes * vec2(0.22, 0.2)) / 90000.0);
+      dark += vec3(0.30, 0.45, 0.60) * 0.1 * ss(0.0, -0.03, pd) * (0.4 + m1);
+    }
+    col = mix(col, dark, uNight);
+    // 荧光：自身发光 + 周围一圈光晕（采样静态缓存里的发光层）
+    vec3 halo = vec3(0.0);
+    for (int k = 0; k < 8; k++) {
+      float a = float(k) * 0.7854 + 0.3;
+      vec4 s1 = stat(p + vec2(cos(a), sin(a)) * 9.0);
+      vec4 s2 = stat(p + vec2(cos(a + 0.4), sin(a + 0.4)) * 20.0);
+      halo += s1.rgb * s1.a * 0.55 + s2.rgb * s2.a * 0.45;
+    }
+    vec3 gcol = b.rgb * b.rgb * 1.6 + b.rgb * 0.5;
+    float pulse = 0.88 + 0.12 * sin(uTime * 1.5 + p.x * 0.02 + p.y * 0.013);
+    col += (gcol * b.a * 1.0 + halo * halo * 0.0 + halo * 0.14) * uNight * pulse;
+    col += emit * uNight;
+    col += emit * 0.0;
+  } else {
+    col += emit * 0.04;
+  }
+  return col;
+}
+`,
+  init() {
+    const grazers = () => (P.critters > 0.05 ? Math.min(2, Math.max(1, Math.round(P.critters * 1.1))) : 0);
+    this.life = makeLife([
+      { type: 0, n: () => Math.round(8 * P.critters), speed: 15, turn: 1.4, mode: 'any', avoid: 10, flock: true, groups: 2, flockR: 120, sepR: 18, wander: 0.8 },
+      { type: 2, n: grazers, speed: 8, turn: 0.7, mode: 'any', avoid: 24, wander: 0.4 },
+      { type: 5, n: () => grazers() * 2, speed: 8, turn: 1.2, mode: 'any', avoid: 14, follow: 2 },
+      { type: 4, n: () => Math.round(12 * P.critters), speed: 11, turn: 1.8, mode: 'night', avoid: 2, flock: true, groups: 3, flockR: 90, sepR: 12, wander: 2 },
+    ]);
+    this.ufos = []; this.seen = new WeakSet(); this.booted = false;
+  },
+  onResize() { this.life.reset(); this.ufos = []; this.booted = false; this.seen = new WeakSet(); },
+  objects: [],
+  step(dt, t) {
+    const TAU = Math.PI * 2, life = this.life;
+    const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    life.step(dt, t);
+    // 新来的（刚补出来的）淡入，不凭空蹦出来
+    for (const g of life.agents) {
+      if (this.seen.has(g)) continue;
+      this.seen.add(g);
+      if (this.booted) g.vis = 0;
+      if (g.sp.type === 5) {                             // 幼崽出生在大个子旁边
+        const Ls = life.agents.filter(o => o.sp.type === 2);
+        const L = Ls.length ? Ls[(g.idx || 0) % Ls.length] : null;
+        if (L) { g.x = L.x - 20 + Math.random() * 10; g.y = L.y + (Math.random() - 0.5) * 30; g.vis = L.vis; }
+      }
+    }
+    if (life.agents.length) this.booted = true;
+    // 大个子吃一阵草、走一阵；幼崽跟着停
+    for (const g of life.agents) {
+      const ty = g.sp.type;
+      if (ty === 2) {
+        const walk = vnoise(t * 0.09 + g.ph, g.ph * 1.7, 21);
+        g.graze = walk < 0.46;
+        if (g.graze) { g.x -= Math.cos(g.a) * g.v * dt; g.y -= Math.sin(g.a) * g.v * dt; g.v = 0; }
+      } else if (ty === 5) g.graze = g.v < 3.5;
+      const mv = Math.hypot(g.x - (g.px ?? g.x), g.y - (g.py ?? g.y));
+      g.px = g.x; g.py = g.y;
+      if (mv < 20) g.gp = ((g.gp || 0) + mv * (ty === 0 ? 0.5 : ty === 2 ? 0.2 : 0.38)) % TAU;
+    }
+    // 飞碟
+    const want = Math.round(P.ufo);
+    while (this.ufos.length < want) this.ufos.push({ x: 0, y: 0, a: 0, v: 0, st: 'away', tm: 4 + Math.random() * 7 + this.ufos.length * 12, beam: 0, vis: 0, ph: Math.random() * 100, tgt: null, lift: null, abduct: true });
+    while (this.ufos.length > want) this.ufos.pop();
+    const u0 = { x0: SAFE.l, x1: W - SAFE.r, y0: SAFE.t, y1: H - SAFE.b };
+    const lifts = [];
+    for (const u of this.ufos) {
+      const out = u.x < u0.x0 - 160 || u.x > u0.x1 + 160 || u.y < u0.y0 - 160 || u.y > u0.y1 + 160;
+      if (u.st === 'away') {
+        u.vis = 0; u.beam = 0; u.tm -= dt;
+        if (u.tm <= 0) {                                 // 从某条边飞进来
+          const side = Math.floor(Math.random() * 4), f = 0.2 + Math.random() * 0.6;
+          if (side === 0) { u.x = u0.x0 - 90; u.y = u0.y0 + f * (u0.y1 - u0.y0); u.a = (Math.random() - 0.5) * 0.8; }
+          else if (side === 1) { u.x = u0.x1 + 90; u.y = u0.y0 + f * (u0.y1 - u0.y0); u.a = Math.PI + (Math.random() - 0.5) * 0.8; }
+          else if (side === 2) { u.y = u0.y0 - 90; u.x = u0.x0 + f * (u0.x1 - u0.x0); u.a = Math.PI / 2 + (Math.random() - 0.5) * 0.8; }
+          else { u.y = u0.y1 + 90; u.x = u0.x0 + f * (u0.x1 - u0.x0); u.a = -Math.PI / 2 + (Math.random() - 0.5) * 0.8; }
+          u.st = 'cruise'; u.tm = 6 + Math.random() * 9; u.v = 30; u.abduct = Math.random() < 0.75; u.vis = 1;
+        }
+      } else if (u.st === 'cruise') {
+        u.vis = Math.min(1, u.vis + dt);
+        u.a += (vnoise(t * 0.2 + u.ph, u.ph, 5) - 0.5) * 0.9 * dt;
+        if (out) u.a += angDiff(u.a, Math.atan2((u0.y0 + u0.y1) / 2 - u.y, (u0.x0 + u0.x1) / 2 - u.x)) * 0.8 * dt;
+        u.v += (28 - u.v) * Math.min(1, dt);
+        u.x += Math.cos(u.a) * u.v * dt; u.y += Math.sin(u.a) * u.v * dt;
+        u.tm -= dt;
+        if (u.tm <= 0) {
+          if (u.abduct) {
+            let best = null, bd = 1e9;
+            for (const g of life.agents) if (g.sp.type === 0 && g.vis > 0.95 && g.x > u0.x0 + 40 && g.x < u0.x1 - 40 && g.y > u0.y0 + 40 && g.y < u0.y1 - 60) {
+              const d = Math.hypot(g.x - u.x, g.y - u.y); if (d < bd) { bd = d; best = g; }
+            }
+            if (best && !this.ufos.some(o => o !== u && o.tgt === best)) { u.tgt = best; u.st = 'chase'; } else u.tm = 6;
+          } else u.st = 'leave';
+        }
+      } else if (u.st === 'chase') {
+        const g = u.tgt;
+        if (!g || !life.agents.includes(g) || g.vis < 0.9) { u.st = 'cruise'; u.tm = 6; u.tgt = null; }
+        else {
+          const tx = g.x + Math.cos(g.a) * g.v * 0.6 - 34, ty = g.y + Math.sin(g.a) * g.v * 0.6 - 44;
+          const d = Math.hypot(tx - u.x, ty - u.y), sp = Math.min(130, 30 + d * 1.2);
+          u.a = Math.atan2(ty - u.y, tx - u.x);
+          u.v += (sp - u.v) * Math.min(1, dt * 2);
+          u.x += Math.cos(u.a) * Math.min(u.v * dt, d); u.y += Math.sin(u.a) * Math.min(u.v * dt, d);
+          if (d < 10) {                                  // 到了：把它从群里拿出来，开始打光
+            life.agents.splice(life.agents.indexOf(g), 1);
+            u.lift = { x: g.x, y: g.y, a: g.a, prog: 0 }; u.tgt = null; u.st = 'beam'; u.tm = 0; u.v = 0;
+          }
+        }
+      } else if (u.st === 'beam') {
+        const L = u.lift;
+        u.x += (L.x - 34 - u.x) * Math.min(1, dt * 6); u.y += (L.y - 44 - u.y) * Math.min(1, dt * 6);
+        u.tm += dt; u.beam = Math.min(1, u.tm / 1.0);
+        if (u.beam >= 1) L.prog = Math.min(1, L.prog + dt / 3.4);
+        L.a += 2.2 * dt;
+        if (L.prog >= 1) { u.lift = null; u.st = 'release'; }
+      } else if (u.st === 'release') {
+        u.beam = Math.max(0, u.beam - dt / 0.8);
+        if (u.beam <= 0) { u.st = 'leave'; u.a = Math.random() * TAU; }
+      } else if (u.st === 'leave') {
+        u.v += 110 * dt;
+        u.x += Math.cos(u.a) * u.v * dt; u.y += Math.sin(u.a) * u.v * dt;
+        if (out) { u.st = 'away'; u.tm = 35 + Math.random() * 55; u.vis = 0; }
+      }
+      // 光束打下来时周围的小生物四散逃开
+      if (u.beam > 0.2) {
+        const gx = u.x + 34, gy = u.y + 44;
+        for (const g of life.agents) if (g.sp.type === 0 || g.sp.type === 5) {
+          const d = Math.hypot(g.x - gx, g.y - gy);
+          if (d < 140) { g.a += Math.max(-1, Math.min(1, angDiff(g.a, Math.atan2(g.y - gy, g.x - gx)))) * 3 * dt; g.v = Math.max(g.v, 38); }
+        }
+      }
+      if (u.lift) { const e = u.lift.prog * u.lift.prog * (3 - 2 * u.lift.prog); lifts.push([u.lift.x + (u.x - u.lift.x) * e * 0.9, u.lift.y + (u.y - u.lift.y) * e * 0.9, ((u.lift.a % TAU) + TAU) % TAU, 3 + u.lift.prog * 0.99]); }
+    }
+    // 输出：x, y, 朝向（生物：朝向 + 7 * (步相位 + 低头标记)；飞碟：光束强度）, 种类 + 可见度
+    const out = [];
+    for (const g of life.agents) {
+      if (g.vis <= 0.01 || out.length >= 40) continue;
+      const k = Math.floor(((g.gp || 0) / TAU) * 999) + (g.graze ? 1000 : 0);
+      out.push([g.x, g.y, k * 7 + ((g.a % TAU) + TAU) % TAU, g.sp.type + Math.min(g.vis, 1) * 0.99]);
+    }
+    for (const l of lifts) out.push(l);
+    for (const u of this.ufos) if (u.vis > 0.01 && out.length < 48) out.push([u.x, u.y, u.beam, 1 + Math.min(u.vis, 1) * 0.99]);
+    this.objects = out;
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

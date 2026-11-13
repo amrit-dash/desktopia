@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktopia · Synthwave</title>
+<!-- 合成波（自制）：霓虹网格被图标像重力井一样压弯，图标停在粉色描边的平台上；光脉冲沿网格线扩散；
+     光迹摩托沿着被压弯的网格跑，光带是真实走过的折线；空地里有条纹落日和棕榈剪影，夜里有星空和环行星；
+     白天是大理石纹的蒸汽波粉蓝，夜里是深紫霓虹。网格/发光/摩托全在 live 里按压弯后的坐标现算，静态层只放落日以外的棕榈和小岛 -->
+</head>
+<body>
+<script>
+window.SCAPE = {
+  bg: '#1c0f33',
+  defaults: { sigma: 56, warp: 20, bend: 0.6, riders: 4, pulse: 0.6 },
+  uni: ['bend', 'pulse', '_sx', '_sy', '_sr', '_px', '_py', '_pr'],
+  glsl: `
+#define BEND uP[0]
+#define PULSE uP[1]
+#define SUN vec3(uP[2], uP[3], uP[4])
+#define PLA vec3(uP[5], uP[6], uP[7])
+const float CELL = 48.0;
+const int KSEG = 5;
+const float TRAIL = 260.0;
+
+// 网格压弯：沿场梯度把采样点往外推，线就被拉向图标（与 JS 的 warpJS 完全一致）
+vec2 warpP(vec2 p, float f) {
+  // 8 个采样点的环形平均梯度：在两个图标之间的山脊处会相互抵消，位移连续，不会折线
+  vec2 g = vec2(0.0);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7853982;
+    vec2 d = vec2(cos(a), sin(a));
+    g += d * field(p + d * 40.0);
+  }
+  g *= 0.25 / 40.0;
+  return p + g * 95.0 * BEND * exp(-max(f, 0.0) / 150.0);
+}
+
+// ---------- 静态层：小岛 + 棕榈剪影 ----------
+float palmD(vec2 p, vec2 base, float h, float lean) {
+  float sc = h / 100.0;
+  vec2 top = base + vec2(lean, -h);
+  vec2 c1 = base + vec2(-lean * 0.9, -h * 0.55);
+  float d = 1e3;
+  vec2 prev = base;
+  for (int i = 1; i <= 4; i++) {
+    float t = float(i) / 4.0;
+    vec2 pt = (1.0 - t) * (1.0 - t) * base + 2.0 * (1.0 - t) * t * c1 + t * t * top;
+    d = min(d, segD(p, prev, pt) - mix(3.4, 1.7, t) * sc);
+    prev = pt;
+  }
+  if (length(p - top) < h * 0.78) {
+    for (int k = 0; k < 7; k++) {
+      float fk = float(k);
+      float a = -2.95 + fk * 0.45;
+      float Lf = h * (0.58 + 0.14 * hash2(vec2(fk, base.x)));
+      vec2 dir = vec2(cos(a), sin(a));
+      vec2 p1 = top + dir * Lf * 0.5 + vec2(0.0, -Lf * 0.3);
+      vec2 p2 = top + dir * Lf + vec2(0.0, Lf * 0.3 * (0.2 + 0.8 * abs(dir.x)));
+      float d1 = segD(p, top, p1) - 4.4 * sc;
+      vec2 pa = p - p1, ba = p2 - p1;
+      float u = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+      float d2 = length(pa - ba * u) - (4.6 * (1.0 - u) + 0.6) * sc * (0.78 + 0.22 * abs(sin(u * 18.0 + fk * 2.0)));
+      d = min(d, min(d1, d2));
+    }
+    d = min(d, length(p - top - vec2(-2.6, 3.2) * sc) - 2.7 * sc);
+    d = min(d, length(p - top - vec2(2.8, 3.6) * sc) - 2.7 * sc);
+  }
+  return d;
+}
+vec4 scene(vec2 p) {
+  float sil = 0.0;
+  vec3 sun = SUN;
+  float R = sun.z;
+  if (R > 1.0 && abs(p.x - sun.x) < 2.8 * R && p.y > sun.y - 2.0 * R && p.y < sun.y + 0.95 * R) {
+    vec2 c = vec2(sun.x, sun.y + 0.66 * R);
+    vec2 rr = vec2(1.75 * R * (1.0 + 0.03 * sin(p.x * 0.05)), 0.13 * R);
+    vec2 e = (p - c) / rr;
+    float k0 = length(e), k1 = length(e / rr);
+    float di = (k0 - 1.0) * k0 / max(k1, 1e-4);
+    float by = c.y - rr.y * 0.45;
+    float dp = 1e3;
+    dp = min(dp, palmD(p, vec2(sun.x - 1.28 * R, by), 0.95 * R, -0.2 * R));
+    dp = min(dp, palmD(p, vec2(sun.x - 0.72 * R, by + 2.0), 0.6 * R, -0.1 * R));
+    dp = min(dp, palmD(p, vec2(sun.x + 1.1 * R, by), 1.15 * R, 0.25 * R));
+    dp = min(dp, palmD(p, vec2(sun.x + 1.5 * R, by + 2.0), 0.7 * R, 0.15 * R));
+    sil = ss(0.8, -0.8, min(di, dp));
+  }
+  return vec4(sil, 0.0, 0.0, 0.0);
+}
+
+// ---------- 动态层 ----------
+// 返回 (V线核心, H线核心, V线光晕, H线光晕)；q 是压弯后的网格坐标
+vec4 gridAt(vec2 q) {
+  vec2 d = abs(fract(q / CELL + 0.5) - 0.5) * CELL;
+  return vec4(1.0 - ss(0.3, 1.25, d.x), 1.0 - ss(0.3, 1.25, d.y),
+              exp(-d.x / 4.5) * 0.55 + exp(-d.x / 17.0) * 0.22, exp(-d.y / 4.5) * 0.55 + exp(-d.y / 17.0) * 0.22);
+}
+vec3 shadeLine(vec3 base, vec4 g, vec3 cH, vec3 cV, float gain, float night) {
+  float core = clamp(g.x + g.y, 0.0, 1.0), glow = g.z + g.w;
+  vec3 lc = (cV * (g.x + g.z * 0.6) + cH * (g.y + g.w * 0.6)) / (g.x + g.y + (g.z + g.w) * 0.6 + 1e-4);
+  vec3 nc = base + lc * (core * 0.95 + glow * 0.42) * gain + vec3(1.0, 0.9, 1.0) * core * 0.16 * gain;
+  vec3 dc = mix(base, mix(lc, vec3(1.0), 0.4), clamp(glow * 0.6 * gain, 0.0, 0.85));
+  dc = mix(dc, lc, core * 0.95);
+  return mix(dc, nc, night);
+}
+// 摩托光带：在压弯后的网格坐标里画，沿真实走过的折线；返回 (rgb, 覆盖)，head 另算
+vec4 riderAt(vec2 q, out float head) {
+  vec3 acc = vec3(0.0); float cov = 0.0; head = 0.0;
+  for (int r = 0; r < 8; r++) {
+    if (r * KSEG >= uObjN) break;
+    vec4 s0 = uObj[r * KSEG];
+    if (s0.x < -9000.0 || length(q - s0.xy) > TRAIL + 30.0) continue;
+    int ci = r - (r / 3) * 3;
+    vec3 c = ci == 0 ? vec3(0.1, 0.92, 1.0) : ci == 1 ? vec3(1.0, 0.55, 0.12) : vec3(1.0, 0.25, 0.78);
+    float arc = 0.0, tr = 0.0, hl = 0.0;
+    for (int j = 0; j < KSEG; j++) {
+      vec4 sg = uObj[r * KSEG + j];
+      if (sg.x < -9000.0) break;
+      vec2 ba = sg.zw - sg.xy;
+      float L = length(ba);
+      float h = clamp(dot(q - sg.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
+      float d = length(q - sg.xy - ba * h);
+      float a = arc + h * L;
+      float fade = pow(1.0 - ss(0.0, TRAIL, a), 1.6) * (0.78 + 0.22 * sin(a * 0.33 - uTime * 13.0));
+      tr = max(tr, (1.0 - ss(0.6, 1.8, d)) * fade);
+      hl = max(hl, exp(-d * d / 22.0) * fade);
+      arc += L;
+    }
+    acc += c * (tr * 0.95 + hl * 0.5); cov = max(cov, clamp(tr + hl * 0.35, 0.0, 1.0));
+    vec2 dv = normalize(s0.xy - s0.zw + 1e-4);
+    vec2 v = q - s0.xy; float al = dot(v, dv), ac = dot(v, vec2(-dv.y, dv.x));
+    head = max(head, (1.0 - ss(1.0, 2.2, length(vec2(max(abs(al + 1.0) - 5.0, 0.0), ac)))));
+    acc += c * exp(-dot(v, v) / 40.0) * 0.8; cov = max(cov, exp(-dot(v, v) / 40.0));
+  }
+  return vec4(acc, cov);
+}
+vec3 sunCol(float t, float night) {
+  vec3 dn = t < 0.5 ? mix(vec3(1.0, 0.82, 0.3), vec3(1.0, 0.4, 0.62), t * 2.0) : mix(vec3(1.0, 0.4, 0.62), vec3(0.6, 0.42, 1.0), (t - 0.5) * 2.0);
+  vec3 nn = t < 0.5 ? mix(vec3(1.0, 0.85, 0.25), vec3(1.0, 0.18, 0.55), t * 2.0) : mix(vec3(1.0, 0.18, 0.55), vec3(0.5, 0.1, 0.85), (t - 0.5) * 2.0);
+  return mix(dn, nn, night);
+}
+vec3 live(vec2 p, vec4 b) {
+  float night = uNight;
+  float s = field(p);
+  vec2 q = warpP(p, s);
+  vec2 uv = p / uRes;
+  // VHS 跟踪带：一条慢慢滚过的细带，轻微抖动网格
+  float bandY = mod(uTime * 55.0, uRes.y + 260.0) - 130.0;
+  float bv = exp(-pow((p.y - bandY) / 15.0, 2.0));
+  q.x += bv * sin(p.y * 0.8 + uTime * 25.0) * 1.1;
+
+  // 底色：白天是大理石纹粉蓝渐变，夜里是深紫星云
+  vec4 n1 = N(p, 420.0), n3 = N(p, 900.0);
+  vec3 db = uv.y < 0.5 ? mix(vec3(0.5, 0.76, 0.98), vec3(0.88, 0.66, 0.97), uv.y * 2.0) : mix(vec3(0.88, 0.66, 0.97), vec3(1.0, 0.6, 0.78), (uv.y - 0.5) * 2.0);
+    float vein = pow(1.0 - abs(sin(n3.r * 16.0 + n3.g * 6.0 + uv.y * 2.0)), 14.0);
+  db = mix(db, vec3(1.0, 0.97, 1.0), vein * 0.5) + (n1.b - 0.5) * vec3(0.22, 0.0, 0.14);
+  vec3 nb = mix(vec3(0.05, 0.015, 0.13), vec3(0.2, 0.035, 0.28), pow(uv.y, 1.4));
+  nb += vec3(0.2, 0.02, 0.22) * ss(0.5, 0.85, n1.r) * 0.55 + vec3(0.0, 0.12, 0.22) * ss(0.5, 0.9, n1.g) * 0.5 * (1.0 - uv.y);
+  vec3 base = mix(db, nb, night);
+
+  // 星星（夜里，只在网格间隙和空地里）
+  float starM = ss(8.0, 28.0, s);
+  if (night > 0.02) {
+    vec2 cell = floor(p / 12.0);
+    float h = hash2(cell + 17.0);
+    if (h > 0.86) {
+      vec2 sp = (cell + 0.2 + 0.6 * vec2(hash2(cell + 3.1), hash2(cell + 9.7))) * 12.0;
+      float br = (h - 0.86) / 0.14, d = length(p - sp);
+      float tw = 0.6 + 0.4 * sin(uTime * (1.5 + 3.0 * h) + h * 40.0);
+      vec3 sc = mix(vec3(0.85, 0.9, 1.0), h > 0.95 ? vec3(1.0, 0.7, 0.9) : vec3(0.7, 0.95, 1.0), 0.6);
+      base += sc * exp(-d * d / (0.7 + br * 1.3)) * (0.35 + br) * tw * night * starM * 1.3;
+    }
+  }
+  // 环行星：夜里很实，白天淡成粉彩泡泡
+  vec3 pl = PLA;
+  if (pl.z > 1.0 && length(p - pl.xy) < pl.z * 2.5) {
+    vec2 v = p - pl.xy; float r = length(v), pr = pl.z;
+    float vis = mix(0.5, 1.0, night);
+    vec2 n = v / pr; float z = sqrt(max(1.0 - dot(n, n), 0.0));
+    float lit = clamp(dot(vec3(n, z), normalize(vec3(-0.55, -0.5, 0.65))), 0.0, 1.0);
+    float bands = 0.5 + 0.5 * sin(n.y * 7.0 + sin(n.x * 2.2) * 0.6);
+    vec3 pc = mix(mix(vec3(1.0, 0.72, 0.88), vec3(0.72, 0.7, 1.0), bands), mix(vec3(0.5, 0.18, 0.95), vec3(0.1, 0.65, 0.95), bands), night);
+    pc = pc * mix(0.62 + 0.45 * lit, 0.18 + 0.95 * lit, night) + vec3(1.0, 0.3, 0.8) * pow(1.0 - z, 3.0) * 0.25 * night;
+    float cover = ss(pr + 0.8, pr - 0.8, r);
+    base += vec3(0.8, 0.3, 0.9) * exp(-max(r - pr, 0.0) / (pr * 0.5)) * 0.12 * night * vis;
+    vec2 rv = rot(v, 0.38);
+    float e = length(vec2(rv.x / (pr * 2.1), rv.y / (pr * 0.6)));
+    float ring = ss(0.6, 0.64, e) * ss(0.98, 0.93, e) * (0.55 + 0.45 * sin(e * 70.0));
+    vec3 rc = mix(vec3(1.0, 0.6, 0.85), vec3(0.45, 0.9, 1.0), night);
+    base = mix(base, pc, cover * vis);
+    base = mix(base, rc * (0.5 + 0.7 * lit + 0.3), ring * (rv.y > 0.0 || cover < 0.5 ? 1.0 : 0.0) * vis * 0.85);
+  }
+  // 条纹落日
+  vec3 sun = SUN;
+  if (sun.z > 1.0) {
+    vec2 v = p - sun.xy; float r = length(v), R = sun.z;
+    float t = (v.y + R) / (2.0 * R);
+    float u = clamp((t - 0.42) / 0.58, 0.0, 1.0);
+    float k = fract(u * 7.0), w = 0.08 + 0.52 * u;
+    float vis = u <= 0.0 ? 1.0 : ss(w - 0.03, w + 0.03, k);
+    float cover = ss(R + 0.8, R - 0.8, r) * vis;
+    vec3 halo = mix(vec3(1.0, 0.85, 0.95), vec3(1.0, 0.25, 0.65), night);
+    base += halo * exp(-max(r - R, 0.0) / (R * 0.75)) * mix(0.08, 0.42, night) * ss(R * 3.2, R, r);
+    base = mix(base, sunCol(clamp(t, 0.0, 1.0), night), cover);
+  }
+
+  // 网格：压弯后的坐标，三色通道略错位 = 色差
+  float boost = 1.0 + BEND * 1.2 * exp(-max(s, 0.0) / 70.0);
+  float ph = fract((s - uTime * 55.0) / 380.0);
+  float flare = exp(-ph * 9.0) * ss(1.0, 0.96, ph) * ss(0.0, 26.0, s) * exp(-max(s, 0.0) / 520.0);
+  float gain = (boost + PULSE * 2.4 * flare) * ss(-2.0, 7.0, s);
+  vec3 cM = mix(vec3(0.98, 0.1, 0.55), vec3(1.0, 0.18, 0.8), night);
+  vec3 cC = mix(vec3(0.0, 0.5, 0.95), vec3(0.1, 0.9, 1.0), night);
+  vec3 cH = mix(cM, mix(vec3(0.6, 0.2, 1.0), vec3(0.7, 0.3, 1.0), night), ss(0.0, 1.0, uv.x) * 0.6);
+  vec3 cV = mix(cC, vec3(0.3, 0.6, 1.0), ss(1.0, 0.0, uv.x) * 0.5);
+  vec2 o = vec2(0.4, 0.0) + (p - uRes * 0.5) / uRes.x * 1.1;
+  vec4 ga = gridAt(q + o), gb = gridAt(q), gc = gridAt(q - o);
+  vec3 col = vec3(shadeLine(base, ga, cH, cV, gain, night).r, shadeLine(base, gb, cH, cV, gain, night).g, shadeLine(base, gc, cH, cV, gain, night).b);
+  // 脉冲环：线之外的淡淡一圈
+  col += mix(vec3(0.5, 0.2, 0.7), vec3(1.0, 0.4, 0.9), night) * flare * PULSE * 0.07 * ss(0.0, 24.0, s);
+
+  // 光迹摩托
+  float head;
+  vec4 rd = riderAt(q, head);
+  vec3 dayR = mix(col, rd.rgb / max(rd.a, 0.15), clamp(rd.a * 1.05, 0.0, 1.0)) + vec3(1.0) * head * 0.4;
+  vec3 nightR = col + rd.rgb * 1.25 + vec3(1.0, 0.95, 1.0) * head * 1.1;
+  col = mix(dayR, nightR, night);
+
+  // 棕榈和小岛剪影（静态层 r 通道），受光边缘一圈亮边
+  float sil = b.r;
+  if (sil > 0.002) {
+    float edge = clamp(sil - stat(p + vec2(-1.6, -1.4)).r, 0.0, 1.0);
+    vec3 silC = mix(vec3(0.3, 0.1, 0.46), vec3(0.02, 0.0, 0.06), night);
+    vec3 rimC = mix(vec3(1.0, 0.7, 0.9), vec3(1.0, 0.3, 0.75), night);
+    col = mix(col, silC + rimC * edge * 0.9, sil);
+  }
+
+  // 平台：夜里是深色玻璃 + 霓虹边，白天是珍珠白大理石
+  float inside = ss(0.8, -0.8, s);
+  if (s < 12.0) {
+    float edgeIn = exp(s / 16.0) * step(s, 0.0);
+    vec2 tq = abs(fract(p / 22.0) - 0.5);
+    float tile = (1.0 - ss(0.0, 0.05, min(tq.x, tq.y)));
+    vec3 pfN = vec3(0.045, 0.015, 0.11) + vec3(0.55, 0.08, 0.42) * edgeIn * 0.5 + vec3(0.1, 0.5, 0.8) * tile * 0.07;
+    vec3 pfD = mix(mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.86, 0.96), uv.y), vec3(1.0, 0.72, 0.9), edgeIn * 0.8) - tile * vec3(0.05, 0.1, 0.02);
+    col = mix(col, mix(pfD, pfN, night), inside);
+    float rim = 1.0 - ss(0.5, 2.0, abs(s)), rimC = 1.0 - ss(0.0, 0.9, abs(s));
+    float rim2 = 1.0 - ss(0.4, 1.5, abs(s - 7.0));
+    float outG = exp(-max(s, 0.0) / 14.0) * step(0.0, s);
+    vec3 pink = mix(vec3(1.0, 0.2, 0.62), vec3(1.0, 0.3, 0.8), night);
+    vec3 cy = mix(vec3(0.0, 0.62, 0.98), vec3(0.2, 0.95, 1.0), night);
+    vec3 dRim = mix(col, mix(pink, vec3(1.0), 0.0), rim);
+    dRim = mix(dRim, cy, rim2 * 0.85) + pink * outG * 0.12;
+    vec3 nRim = col + pink * (rim * 1.0 + outG * 0.4) + vec3(1.0, 0.85, 0.95) * rimC * 0.55 + cy * rim2 * 0.9;
+    col = mix(dRim, nRim, night);
+  }
+
+  // 扫描线 + 暗角
+  float scan = sin(p.y * 2.09);
+  col *= 1.0 - mix(0.018, 0.045, night) * (scan * 0.5 + 0.5);
+  col += bv * 0.03 * mix(vec3(1.0), vec3(0.6, 0.4, 1.0), night);
+  vec2 vq = (uv - 0.5) * vec2(1.0, 0.85);
+  col *= 1.0 - dot(vq, vq) * mix(0.28, 0.6, night);
+  return col;
+}
+`,
+  objects: [], riders: [],
+  C: 48, TL: 260,
+  // 与着色器 warpP 一致：把网格坐标换成屏幕坐标（不动点迭代求逆）
+  disp(x, y) {
+    const f = curS(x, y);
+    let gx = 0, gy = 0;
+    for (let i = 0; i < 8; i++) { const a = i * 0.7853982, dx = Math.cos(a), dy = Math.sin(a), v = curS(x + dx * 40, y + dy * 40); gx += dx * v; gy += dy * v; }
+    const k = 95 * P.bend * Math.exp(-Math.max(f, 0) / 150) * 0.25 / 40;
+    return [gx * k, gy * k];
+  },
+  screenOf(qx, qy) {
+    let x = qx, y = qy;
+    for (let i = 0; i < 4; i++) { const d = this.disp(x, y); x = qx - d[0]; y = qy - d[1]; }
+    return [x, y];
+  },
+  nodeOK(gx, gy) {
+    const [x, y] = this.screenOf(gx * this.C, gy * this.C);
+    return x > SAFE.l + 4 && x < W - SAFE.r - 4 && y > SAFE.t + 4 && y < H - SAFE.b - 4 && curS(x, y) > 16;
+  },
+  edgeOK(gx, gy, d) {
+    if (!this.nodeOK(gx + d[0], gy + d[1])) return false;
+    for (const t of [0.25, 0.5, 0.75]) {
+      const [x, y] = this.screenOf((gx + d[0] * t) * this.C, (gy + d[1] * t) * this.C);
+      if (curS(x, y) <= 14) return false;
+    }
+    return true;
+  },
+  newRider(i) {
+    const C = this.C, cols = Math.floor(W / C), rows = Math.floor(H / C);
+    let gx = 1, gy = 1;
+    for (let k = 0; k < 40; k++) {
+      gx = 1 + Math.floor(Math.random() * (cols - 1)); gy = 1 + Math.floor(Math.random() * (rows - 1));
+      if (this.nodeOK(gx, gy)) break;
+    }
+    return { gx, gy, dir: Math.floor(Math.random() * 4), u: 0, c: i, pts: [[gx * C, gy * C]], trav: 0 };
+  },
+  // 在 JS 里找空地放落日（带小岛和棕榈）和环行星；与着色器里的相对布局一致
+  okPt(x, y, m) { return x > SAFE.l + 6 && x < W - SAFE.r - 6 && y > SAFE.t + 6 && y < H - SAFE.b - 6 && sampleArr(FB.s, x, y) > m; },
+  sunFits(x, y, R) {
+    const iy = y + 0.66 * R, by = iy - 0.06 * R, m = 16;
+    const pts = [[0, 0], [R, 0], [-R, 0], [0, -R], [0, R * 0.7], [0.7 * R, -0.7 * R], [-0.7 * R, -0.7 * R], [-1.75 * R, 0.66 * R], [1.75 * R, 0.66 * R],
+      [-1.48 * R, by - y - 0.95 * R], [1.35 * R, by - y - 1.15 * R], [1.65 * R, by - y - 0.7 * R], [-1.28 * R, by - y - 0.5 * R], [1.1 * R, by - y - 0.6 * R]];
+    return pts.every(([dx, dy]) => this.okPt(x + dx, y + dy, m));
+  },
+  findSpots() {
+    if (!FB) return;
+    const keep = P._sr > 1 && this.sunFits(P._sx, P._sy, P._sr);
+    if (!keep) {
+      let best = null, bs = -1e9;
+      for (let y = SAFE.t + 30; y < H - SAFE.b; y += 28) for (let x = SAFE.l + 30; x < W - SAFE.r; x += 28) {
+        if (sampleArr(FB.s, x, y) < 44) continue;
+        for (let R = 118; R >= 44; R -= 7) {
+          if (this.sunFits(x, y, R)) {
+            const sc = R - (y / H) * 30 - Math.abs(x - W * 0.45) / W * 15;
+            if (sc > bs) { bs = sc; best = [x, y, R]; }
+            break;
+          }
+        }
+      }
+      if (best) { P._sx = best[0]; P._sy = best[1]; P._sr = best[2]; } else { P._sx = P._sy = 0; P._sr = 0; }
+    }
+    const keepP = P._pr > 1 && this.planetFits(P._px, P._py, P._pr);
+    if (!keepP) {
+      let best = null, bs = -1e9;
+      for (let y = SAFE.t + 30; y < H * 0.7; y += 26) for (let x = SAFE.l + 30; x < W - SAFE.r; x += 26) {
+        for (let r = 42; r >= 24; r -= 6) {
+          if (this.planetFits(x, y, r)) {
+            const sc = r - (y / H) * 10 - Math.abs(x - W * 0.82) / W * 22;
+            if (sc > bs) { bs = sc; best = [x, y, r]; }
+            break;
+          }
+        }
+      }
+      if (best) { P._px = best[0]; P._py = best[1]; P._pr = best[2]; } else { P._px = P._py = 0; P._pr = 0; }
+    }
+  },
+  planetFits(x, y, r) {
+    if (P._sr > 1 && Math.hypot(x - P._sx, y - P._sy) < P._sr * 2.4 + r * 2) return false;
+    const R = r * 2.1;
+    for (let a = 0; a < 8; a++) if (!this.okPt(x + Math.cos(a * 0.785) * R, y + Math.sin(a * 0.785) * R * 0.7, 16)) return false;
+    return this.okPt(x, y, 16);
+  },
+  init() { P._sx = P._sy = P._sr = P._px = P._py = P._pr = 0; },
+  onField() { this.findSpots(); },
+  step(dt) {
+    const C = this.C, n = Math.min(8, Math.round(P.riders)), K = 5;
+    while (this.riders.length < n) this.riders.push(this.newRider(this.riders.length));
+    while (this.riders.length > n) this.riders.pop();
+    const D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    for (let i = 0; i < this.riders.length; i++) {
+      let r = this.riders[i];
+      const adv = dt * 140;
+      r.u += adv / C; r.trav += adv;
+      let dead = false;
+      while (r.u >= 1) {
+        r.u -= 1; r.gx += D[r.dir][0]; r.gy += D[r.dir][1];
+        // 路口：偶尔拐弯；前面是图标、网格被压弯后落进平台或出屏就必须拐；拐弯时记下折点
+        const opts = [r.dir, (r.dir + 1) % 4, (r.dir + 3) % 4].filter(d => this.edgeOK(r.gx, r.gy, D[d]));
+        if (!opts.length) { dead = true; break; }
+        const nd = Math.random() < 0.28 || !opts.includes(r.dir) ? opts[Math.floor(Math.random() * opts.length)] : r.dir;
+        if (nd !== r.dir) r.pts.unshift([r.gx * C, r.gy * C]);
+        r.dir = nd;
+      }
+      if (!dead) { const [sx, sy] = this.screenOf((r.gx + D[r.dir][0] * r.u) * C, (r.gy + D[r.dir][1] * r.u) * C); if (curS(sx, sy) < 8) dead = true; }
+      if (dead) { r = this.riders[i] = this.newRider(r.c); }
+    }
+    // 光带 = 从车头沿走过的折线往回 TL 长；每辆车占 K 段 (x0,y0,x1,y1)，未用的段 x0=-1e4
+    const out = [];
+    for (const r of this.riders) {
+      let cx = (r.gx + D[r.dir][0] * r.u) * C, cy = (r.gy + D[r.dir][1] * r.u) * C;
+      let rem = Math.min(this.TL, r.trav), used = 0;
+      const segs = [];
+      for (let j = 0; j < r.pts.length && segs.length < K && rem > 0.5; j++) {
+        const px = r.pts[j][0], py = r.pts[j][1];
+        const L = Math.hypot(px - cx, py - cy);
+        if (L < 0.01) continue;
+        const t = Math.min(1, rem / L), ex = cx + (px - cx) * t, ey = cy + (py - cy) * t;
+        segs.push([cx, cy, ex, ey]);
+        rem -= L * t; used = j; cx = px; cy = py;
+        if (t < 1) break;
+      }
+      if (!segs.length) segs.push([cx, cy, cx - D[r.dir][0] * 1, cy - D[r.dir][1] * 1]);
+      r.pts.length = Math.min(r.pts.length, Math.max(used + 2, 2));
+      for (let j = 0; j < K; j++) out.push(segs[j] || [-1e4, -1e4, 0, 0]);
+    }
+    this.objects = out;
+  },
+};
+</script>
+<script src="scape-core.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

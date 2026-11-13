@@ -2,15 +2,15 @@
   "name": "English",
   "ui": {
     "autostartMac": "Open at login",
-    "autostartTitleMac": "Run Deskland automatically when you log in to your Mac",
+    "autostartTitleMac": "Run Desktopia automatically when you log in to your Mac",
     "autostartBlockedMac": "Open at login may have been blocked",
-    "autostartWarnGenericMac": "Deskland didn't open automatically this time. Check System Settings → General → Login Items & Extensions and make sure Deskland Preview is allowed.",
-    "helpWallpaperAMac": "If your Mac wallpaper rotates automatically, each change can briefly show through Deskland. Use a fixed wallpaper.",
+    "autostartWarnGenericMac": "Desktopia didn't open automatically this time. Check System Settings → General → Login Items & Extensions and make sure Desktopia is allowed.",
+    "helpWallpaperAMac": "If your Mac wallpaper rotates automatically, each change can briefly show through Desktopia. Use a fixed wallpaper.",
     "helpWallpaperStep1Mac": "Open System Settings → Wallpaper.",
     "helpWallpaperStep2Mac": "Pick a still picture or colour and turn off ‘Shuffle’ / ‘Change picture’.",
-    "permTitle": "Allow Deskland to see where your icons are",
-    "permAccessibility": "To shape the scenery around your desktop icons, Deskland reads their positions from Finder. Turn on Deskland Preview in System Settings → Privacy & Security → Accessibility, then come back. Until then the scene uses Finder automation, which is slower.",
-    "permAutomation": "Deskland can't read your desktop icons. Allow Deskland Preview to control Finder in System Settings → Privacy & Security → Automation (or Accessibility), then come back.",
+    "permTitle": "Allow Desktopia to see where your icons are",
+    "permAccessibility": "To shape the scenery around your desktop icons, Desktopia reads their positions from Finder. Turn on Desktopia in System Settings → Privacy & Security → Accessibility, then come back. Until then the scene uses Finder automation, which is slower.",
+    "permAutomation": "Desktopia can't read your desktop icons. Allow Desktopia to control Finder in System Settings → Privacy & Security → Automation (or Accessibility), then come back.",
     "permOpen": "Open System Settings",
     "adaptive": "Adaptive",
     "themes": "Themes",
@@ -20,20 +20,20 @@
     "langAuto": "System default",
     "langAutoWith": "System default ({name})",
     "autostart": "Start with Windows",
-    "autostartTitle": "Run Deskland automatically when you sign in",
+    "autostartTitle": "Run Desktopia automatically when you sign in",
     "autostartBlocked": "Start with Windows may have been blocked",
-    "autostartWarnSw": "Deskland didn't start automatically this time — {sw} may have blocked it. Open {sw}, find Deskland in its startup manager and set it to Allow.",
-    "autostartWarnGeneric": "Deskland didn't start automatically this time — your security software or the Windows Startup apps setting may have blocked it. Turn Deskland on in your security software's startup manager, or in Windows Settings → Apps → Startup.",
+    "autostartWarnSw": "Desktopia didn't start automatically this time — {sw} may have blocked it. Open {sw}, find Desktopia in its startup manager and set it to Allow.",
+    "autostartWarnGeneric": "Desktopia didn't start automatically this time — your security software or the Windows Startup apps setting may have blocked it. Turn Desktopia on in your security software's startup manager, or in Windows Settings → Apps → Startup.",
     "gotIt": "Got it",
     "updateAvailable": "Update available",
-    "updateVersion": "Deskland {version} is ready. Your current theme and settings will be kept.",
+    "updateVersion": "Desktopia {version} is ready. Your current theme and settings will be kept.",
     "updateProgram": "Update now",
     "updateRetry": "Retry update",
     "updateWorking": "Updating…",
     "updateDownloading": "Downloading and installing… {progress}",
     "updateInstalling": "Installing the update… {progress}",
     "updateCompletedTitle": "Update complete",
-    "updateCompleted": "The update has been downloaded and installed. If Deskland does not restart automatically, open it again.",
+    "updateCompleted": "The update has been downloaded and installed. If Desktopia does not restart automatically, open it again.",
     "updateDone": "Done",
     "updateCanceled": "The update was canceled. You can try again later.",
     "updateLowBattery": "The update could not finish on battery power. Plug in your device and try again.",
@@ -90,11 +90,11 @@
     "helpButtonTitle": "Common questions and troubleshooting",
     "helpTitle": "Help",
     "helpSubtitle": "Common questions and troubleshooting",
-    "helpWallpaperQ": "Deskland keeps flickering or restarting. How do I fix it?",
-    "helpWallpaperA": "If your regular Windows wallpaper changes automatically, each change can make Deskland flicker or restart. Use a fixed background that does not rotate.",
+    "helpWallpaperQ": "Desktopia keeps flickering or restarting. How do I fix it?",
+    "helpWallpaperA": "If your regular Windows wallpaper changes automatically, each change can make Desktopia flicker or restart. Use a fixed background that does not rotate.",
     "helpWallpaperStep1": "Open Windows Settings → Personalization → Background.",
     "helpWallpaperStep2": "Set ‘Personalize your background’ to ‘Picture’ or ‘Solid color’. Do not use ‘Slideshow’ or ‘Windows spotlight’.",
-    "helpWallpaperStep3": "Restart Deskland after changing this setting.",
+    "helpWallpaperStep3": "Restart Desktopia after changing this setting.",
     "badgeOn": "In use",
     "badgeReady": "Available",
     "badgeSoon": "Coming soon",
@@ -102,7 +102,7 @@
     "lockedTitle": "{name} · Wallpaper edition theme; click for purchase details",
     "purchaseLocalTitle": "Unlock the Wallpaper edition",
     "purchaseLocalTheme": "“{name}” is included in the Wallpaper edition.",
-    "purchaseLocalMessage": "After you buy from the current store, Deskland verifies your purchase and unlocks it automatically—no account sign-in needed. If you just bought it, check again.",
+    "purchaseLocalMessage": "After you buy from the current store, Desktopia verifies your purchase and unlocks it automatically—no account sign-in needed. If you just bought it, check again.",
     "purchaseRecheck": "Check purchases on this PC",
     "purchaseChecking": "Checking…",
     "purchaseCrossChannel": "Restore another channel",
@@ -115,24 +115,28 @@
     "comingSoon": "Coming soon:",
     "purchaseTitle": "Get the Wallpaper edition",
     "purchaseTheme": "“{name}” is included in the Wallpaper edition.",
-    "purchaseMessage": "The preview includes Beach and Meadow forever. Get the Wallpaper edition to unlock more themes in the same Deskland app.",
+    "purchaseMessage": "The preview includes Beach and Meadow forever. Get the Wallpaper edition to unlock more themes in the same Desktopia app.",
     "purchaseLater": "Keep exploring",
     "purchaseWebsite": "Visit website"
   },
   "host": {
     "trayAutostartMac": "Open at Login",
     "trayExitMac": "Quit (restore wallpaper)",
+    "trayMatchWallpaper": "Match system wallpaper",
+    "traySpacesAll": "Show on all desktops",
+    "traySpacesHere": "Use this desktop for Desktopia",
+    "trayPauseCovered": "Pause when covered (save battery)",
     "trayPermission": "Allow icon tracking…",
-    "welcomeBodyMac": "Click the Deskland icon in the menu bar{hotkey} to open the menu.",
+    "welcomeBodyMac": "Click the Desktopia icon in the menu bar{hotkey} to open the menu.",
     "welcomeHotkeyMac": " or press ⌃⌥H",
-    "errRebuiltMac": "The wallpaper window kept closing, so Deskland has stopped.",
+    "errRebuiltMac": "The wallpaper window kept closing, so Desktopia has stopped.",
     "errNoDesktopMac": "Couldn't place the wallpaper window behind the desktop icons.",
     "traySettings": "Settings…",
     "trayPause": "Pause animation",
     "trayReload": "Reload",
     "trayAutostart": "Start with Windows",
     "trayExit": "Exit (restore wallpaper)",
-    "welcomeTitle": "Deskland is running",
+    "welcomeTitle": "Desktopia is running",
     "welcomeBody": "Click the beach icon in the system tray{hotkey} to open the menu.\nCan't see it? Click ^ on the right side of the taskbar.",
     "welcomeHotkey": " or press Ctrl+Alt+H",
     "errNotReady": "The wallpaper isn't ready yet",
@@ -143,7 +147,7 @@
     "errImageTimeout": "Generating took too long",
     "errVideoTimeout": "Recording took too long",
     "errBadData": "The page returned incomplete data",
-    "errRebuilt": "Windows kept rebuilding the wallpaper layer, so Deskland has stopped.",
+    "errRebuilt": "Windows kept rebuilding the wallpaper layer, so Desktopia has stopped.",
     "errSeeLog": "See the log for details: {path}",
     "errSettings": "Couldn't open the settings window: {msg}",
     "errNoPage": "Page not found: {path}",
@@ -271,7 +275,8 @@
       "groups": [
         "Shoreline",
         "Water",
-        "Details"
+        "Details",
+        "Night"
       ],
       "params": {
         "palms": {
@@ -303,6 +308,15 @@
           "label": "Seabirds",
           "hint": "Gulls gliding and circling overhead",
           "unit": ""
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
         }
       }
     },
@@ -410,7 +424,8 @@
       "groups": [
         "Around icons",
         "Clouds",
-        "Characters"
+        "Characters",
+        "Night"
       ],
       "params": {
         "sigma": {
@@ -440,6 +455,27 @@
             "Hide",
             "Show"
           ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "lantern": {
+          "label": "Boy's lantern",
+          "hint": "At night the boy puts his kite away and carries a small lantern",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "fireflies": {
+          "label": "Fireflies",
+          "hint": "How many fireflies glow over the meadow at night (hidden during the day)"
         }
       }
     },
@@ -563,6 +599,1143 @@
           "label": "Sailing ships",
           "hint": "Hand-drawn galleons, schooners and cutters gently bobbing between the islands",
           "unit": ""
+        }
+      }
+    },
+    "lilypond": {
+      "name": "Lily Pond",
+      "desc": "Your icons float on open water ringed by lily pads and pink water lilies, with koi weaving beneath",
+      "groups": [
+        "Water",
+        "Wildlife",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Open water",
+          "hint": "How much space opens up around your icons"
+        },
+        "pads": {
+          "label": "Lily pads",
+          "hint": "How thickly the pads cover the pond"
+        },
+        "koi": {
+          "label": "Koi",
+          "hint": "How many koi swim in the pond"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "lagoon": {
+      "name": "Lagoon",
+      "desc": "Your icons become white-sand islets in turquoise shallows and dark reefs; fish shoals drift by and the surf glows at night",
+      "groups": [
+        "Islands",
+        "Sea life",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "shallow": {
+          "label": "Shallow water",
+          "hint": "How far the turquoise shallows reach"
+        },
+        "reef": {
+          "label": "Reef",
+          "hint": "How much dark reef lies beyond the shallows"
+        },
+        "fish": {
+          "label": "Fish shoals",
+          "hint": "Each shoal is 8 fish that gather, turn and scatter together"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "lakeside": {
+      "name": "Lakeside",
+      "desc": "Icons rest on grassy banks; stones show through clear water, cloud reflections drift and ducks trail V-shaped wakes",
+      "groups": [
+        "Shore",
+        "Lake",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Bank size",
+          "hint": "How much space opens up around your icons"
+        },
+        "stones": {
+          "label": "Stones",
+          "hint": "Stones visible in the shallows"
+        },
+        "reflect": {
+          "label": "Cloud reflections",
+          "hint": "How strongly clouds reflect on the water"
+        },
+        "ducks": {
+          "label": "Ducks",
+          "hint": "Number of ducks on the lake"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "opensky": {
+      "name": "Open Sky",
+      "desc": "A cartoon blue sky where icons sit on cotton-candy clouds and striped hot-air balloons drift by; stars and burner flames at night",
+      "groups": [
+        "Clouds",
+        "Sky",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Cloud size",
+          "hint": "How far the clouds around your icons spread out"
+        },
+        "cover": {
+          "label": "Clouds in the sky",
+          "hint": "How many clouds drift across the open sky"
+        },
+        "flow": {
+          "label": "Drift speed",
+          "hint": "How fast the clouds drift and their puffs change"
+        },
+        "balloons": {
+          "label": "Balloons",
+          "hint": "Hot-air balloons drifting behind the clouds"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "opensea": {
+      "name": "Open Sea",
+      "desc": "Deep blue sea from above: icons sit on scrubby sandbars ringed by surf while sailboats leave white wakes; lanterns at night",
+      "groups": [
+        "Islets",
+        "Sea",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Islet size",
+          "hint": "How much space opens up around your icons"
+        },
+        "caps": {
+          "label": "Whitecaps",
+          "hint": "How many whitecaps break on the sea"
+        },
+        "boats": {
+          "label": "Sailboats",
+          "hint": "Number of sailboats"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "woodland": {
+      "name": "Woodland",
+      "desc": "A forest from above: icons sit in flowery clearings among round and spiky treetops that sway in the wind; fireflies at night",
+      "groups": [
+        "Clearing",
+        "Forest",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Clearing size",
+          "hint": "How much space opens up around your icons"
+        },
+        "flowers": {
+          "label": "Wildflowers",
+          "hint": "How many little flowers dot the clearings"
+        },
+        "wind": {
+          "label": "Wind",
+          "hint": "How much the treetops sway; 0 means still"
+        },
+        "birds": {
+          "label": "Birds",
+          "hint": "Birds that now and then fly over"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "blossom": {
+      "name": "Blossom Orchard",
+      "desc": "Watercolour orchard on cream paper: translucent pink, peach and apricot canopies with inked branches and falling petals",
+      "groups": [
+        "Orchard",
+        "Petals",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Open space",
+          "hint": "How much space opens up around your icons"
+        },
+        "density": {
+          "label": "Tree density",
+          "hint": "How closely the trees are planted"
+        },
+        "petals": {
+          "label": "Falling petals",
+          "hint": "How many petals drift on the breeze"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "inktown": {
+      "name": "Ink Town",
+      "desc": "A pen-drawn town on cream paper with rows of houses and a winding river; icons sit in open squares and windows glow at night",
+      "groups": [
+        "Squares",
+        "Town",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Square size",
+          "hint": "How much space opens up around your icons"
+        },
+        "river": {
+          "label": "River",
+          "hint": "A river winding through town",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "trees": {
+          "label": "Trees",
+          "hint": "Trees around squares and yards"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "rooftops": {
+      "name": "Rooftops",
+      "desc": "A colourful old town from above with terracotta roofs, pastel walls and a canal; icons sit on stone squares and windows glow at night",
+      "groups": [
+        "Squares",
+        "Town",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Square size",
+          "hint": "How much space opens up around your icons"
+        },
+        "canal": {
+          "label": "Canal",
+          "hint": "A canal through town",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "color": {
+          "label": "Colourful roofs",
+          "hint": "How many blue and green roofs mix in"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "atlas": {
+      "name": "Atlas",
+      "desc": "A hand-drawn continent on aged paper: icons form inland seas with rippled coasts, among mountains, forests, towns and dotted trails",
+      "groups": [
+        "Seas",
+        "Land",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Sea size",
+          "hint": "How much space opens up around your icons"
+        },
+        "warp": {
+          "label": "Winding coast",
+          "hint": "How much the coastline twists"
+        },
+        "mountains": {
+          "label": "Mountains",
+          "hint": "How many mountain ranges"
+        },
+        "forests": {
+          "label": "Forests",
+          "hint": "How much forest"
+        },
+        "rose": {
+          "label": "Compass rose",
+          "hint": "Compass rose in the corner",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "seachart": {
+      "name": "Sea Chart",
+      "desc": "An old sea chart: icons become islands with depth lines and rhumb lines, ships and a whale pass by, and lighthouses sweep at night",
+      "groups": [
+        "Islands",
+        "At sea",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "warp": {
+          "label": "Winding coast",
+          "hint": "How much the coastline twists"
+        },
+        "ships": {
+          "label": "Ships",
+          "hint": "Number of ships"
+        },
+        "whale": {
+          "label": "Whales",
+          "hint": "Number of whales"
+        },
+        "lighthouses": {
+          "label": "Lighthouses",
+          "hint": "Lighthouses on the headlands",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "floatisles": {
+      "name": "Floating Isles",
+      "desc": "Mossy floating rock islands in the mist under each icon cluster; nearby islands are tied with vines, waterfalls spill into the clouds and plants glow at night",
+      "groups": [
+        "Islands",
+        "Sky",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "depth": {
+          "label": "Island depth",
+          "hint": "How far the rock hangs below each island"
+        },
+        "vines": {
+          "label": "Vines",
+          "hint": "Vines between nearby islands",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "falls": {
+          "label": "Waterfalls",
+          "hint": "How many waterfalls spill from the islands"
+        },
+        "fliers": {
+          "label": "Fliers",
+          "hint": "Bird flocks and gliding creatures"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "aquarium": {
+      "name": "Aquarium",
+      "desc": "A bright reef tank: icons sit on coral rocks; clownfish, tangs, angelfish and neon tetra schools by day, glowing jellies and lanternfish when the lights go out",
+      "groups": [
+        "Tank",
+        "Fish",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Rock size",
+          "hint": "How much space opens up around your icons"
+        },
+        "kelp": {
+          "label": "Kelp",
+          "hint": "Kelp rising from the sand"
+        },
+        "bubbles": {
+          "label": "Bubbles",
+          "hint": "Rising bubbles"
+        },
+        "fish": {
+          "label": "Fish amount",
+          "hint": "Scales both the daytime and night-time fish"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "deepsea": {
+      "name": "Deep Sea",
+      "desc": "By day the sunlit zone: fish schools, a turtle, a manta and sharks hunting; at night the midnight zone: glowing fish, jellies, a giant squid and an anglerfish on the prowl",
+      "groups": [
+        "Seamounts",
+        "Ocean",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Seamount size",
+          "hint": "How much space opens up around your icons"
+        },
+        "life": {
+          "label": "Sea life",
+          "hint": "How much sea life there is"
+        },
+        "snow": {
+          "label": "Marine snow",
+          "hint": "Drifting marine snow"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "cosmos": {
+      "name": "Cosmos",
+      "desc": "Deep space: icons rest on cratered asteroids beside a ringed planet; comets, little rockets and satellites drift by; colourful nebulae by day, starfield at night",
+      "groups": [
+        "Space",
+        "Traffic",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Asteroid size",
+          "hint": "How much space opens up around your icons"
+        },
+        "nebula": {
+          "label": "Nebula",
+          "hint": "How colourful the nebulae are"
+        },
+        "planet": {
+          "label": "Ringed planet",
+          "hint": "A ringed planet in open space",
+          "options": [
+            "Hide",
+            "Show"
+          ]
+        },
+        "traffic": {
+          "label": "Traffic",
+          "hint": "Comets, rockets and satellites"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "alienworld": {
+      "name": "Alien World",
+      "desc": "A purple alien surface: icons on lavender plateaus among glowing mushrooms, crystals and pools; six-legged critters roam and a saucer drifts over; everything glows at night",
+      "groups": [
+        "Surface",
+        "Locals",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Plateau size",
+          "hint": "How much space opens up around your icons"
+        },
+        "flora": {
+          "label": "Alien flora",
+          "hint": "How many glowing mushrooms and crystals"
+        },
+        "critters": {
+          "label": "Critters",
+          "hint": "How many six-legged critters"
+        },
+        "ufo": {
+          "label": "Saucers",
+          "hint": "Flying saucers drifting over"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "portalhop": {
+      "name": "Portal Hop",
+      "desc": "A weird other-dimension sky: icons on floating islands while a beat-up saucer car hops between swirling green portals and one-eyed blobs bounce around",
+      "groups": [
+        "Dimension",
+        "Residents",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "How much space opens up around your icons"
+        },
+        "weird": {
+          "label": "Weirdness",
+          "hint": "How strange the sky gets"
+        },
+        "portals": {
+          "label": "Portals",
+          "hint": "Number of portals"
+        },
+        "blobs": {
+          "label": "Blobs",
+          "hint": "One-eyed blobs hopping around"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "synthwave": {
+      "name": "Synthwave",
+      "desc": "A neon grid bent around your icons like gravity wells, light-cycles turning on the grid and pulses rippling out; vaporwave pastels by day, deep neon at night",
+      "groups": [
+        "Grid",
+        "Riders",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Platform size",
+          "hint": "How much space opens up around your icons"
+        },
+        "bend": {
+          "label": "Grid bend",
+          "hint": "How much icons bend the grid"
+        },
+        "pulse": {
+          "label": "Pulses",
+          "hint": "Light pulses rippling out from icons"
+        },
+        "riders": {
+          "label": "Light-cycles",
+          "hint": "Light-cycles racing the grid"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "lavafield": {
+      "name": "Lava Field",
+      "desc": "Icons rest on cooled basalt islands amid slow rivers of lava; dark crust plates drift and split to reveal glowing cracks while steam vents hiss and embers and ash float by",
+      "groups": [
+        "Layout",
+        "Lava",
+        "Air",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island reach",
+          "hint": "Size of the basalt island around icons"
+        },
+        "warp": {
+          "label": "Shore wobble",
+          "hint": "How curvy the island edges are"
+        },
+        "flow": {
+          "label": "Flow speed",
+          "hint": "Speed of lava flow and plate drift"
+        },
+        "crust": {
+          "label": "Crust",
+          "hint": "How much of the lava is covered by dark crust plates"
+        },
+        "lakes": {
+          "label": "Lakes",
+          "hint": "How large the lava lakes are"
+        },
+        "heat": {
+          "label": "Heat",
+          "hint": "Lava brightness and how strongly it lights the rock"
+        },
+        "steam": {
+          "label": "Steam",
+          "hint": "How many steam vents there are"
+        },
+        "embers": {
+          "label": "Embers",
+          "hint": "Density of embers and drifting ash"
+        },
+        "haze": {
+          "label": "Haze",
+          "hint": "Amount of drifting volcanic smoke"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "rainwindow": {
+      "name": "Rain Window",
+      "desc": "A fogged rainy window onto a blurred city: each raindrop is a tiny lens showing the city upside down; icons sit on wiped clear glass and drops slide around them",
+      "groups": [
+        "Glass & City",
+        "Rain",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Wipe size",
+          "hint": "How much clear glass is wiped around icons"
+        },
+        "blur": {
+          "label": "Blur",
+          "hint": "How soft the distant city is"
+        },
+        "bokeh": {
+          "label": "Bokeh size",
+          "hint": "Size of the light discs"
+        },
+        "city": {
+          "label": "Lights",
+          "hint": "Amount of windows and street lights"
+        },
+        "fog": {
+          "label": "Fog",
+          "hint": "Condensation on the glass"
+        },
+        "rain": {
+          "label": "Rain",
+          "hint": "How many drops"
+        },
+        "refr": {
+          "label": "Refraction",
+          "hint": "How wide a view each drop shows"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "frostlake": {
+      "name": "Frost Lake",
+      "desc": "A frozen winter lake from above: icons on snowy islands, cracked black ice full of bubbles, skaters etching fading trails; at night the aurora reflects on the ice and the cabin windows glow",
+      "groups": [
+        "Islands",
+        "Ice",
+        "Life",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Island size",
+          "hint": "Snow spread around icons"
+        },
+        "warp": {
+          "label": "Shore wobble",
+          "hint": "How irregular the shoreline is"
+        },
+        "trees": {
+          "label": "Pines",
+          "hint": "Density of pine trees"
+        },
+        "cracks": {
+          "label": "Cracks",
+          "hint": "Amount of cracks and trapped bubbles"
+        },
+        "snowfall": {
+          "label": "Snowfall",
+          "hint": "Snowflake density (0 = none)"
+        },
+        "aurora": {
+          "label": "Aurora",
+          "hint": "Strength of the aurora at night"
+        },
+        "skaters": {
+          "label": "Skaters",
+          "hint": "Number of skaters"
+        },
+        "critters": {
+          "label": "Hares and foxes",
+          "hint": "Hares by day, arctic foxes by night"
+        },
+        "birds": {
+          "label": "Birds",
+          "hint": "Ravens by day, snowy owls by night"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "autumnpond": {
+      "name": "Autumn Pond",
+      "desc": "Icons rest on mossy banks above a dark pond carrying drifting red and golden leaves that pile against the shore; a new leaf now and then flutters down, water striders skate by, and the moon lights the leaves at night",
+      "groups": [
+        "Pond",
+        "Leaves",
+        "Wildlife",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Bank size",
+          "hint": "How far the mossy bank spreads around icons"
+        },
+        "flow": {
+          "label": "Current",
+          "hint": "Speed of the current that carries the leaves"
+        },
+        "rain": {
+          "label": "Rain",
+          "hint": "Amount of raindrop ripples on the water"
+        },
+        "leaves": {
+          "label": "Leaf density",
+          "hint": "How many leaves float on the pond"
+        },
+        "fall": {
+          "label": "Falling leaves",
+          "hint": "New leaves fluttering down per minute, 0 for none"
+        },
+        "striders": {
+          "label": "Water striders",
+          "hint": "Striders skating on the water by day"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "circuitboard": {
+      "name": "Circuit Board",
+      "desc": "A macro view of a circuit board: icon clusters become black chips with pins, copper traces run between them at 90° and 45°, data pulses race along and LEDs blink; at night the traces glow like neon data streams",
+      "groups": [
+        "Traces",
+        "Board",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Routing reach",
+          "hint": "How far dense routing spreads around icons"
+        },
+        "density": {
+          "label": "Trace density",
+          "hint": "How many copper traces"
+        },
+        "pulse": {
+          "label": "Data pulses",
+          "hint": "Pulses running along traces; 0 turns them off"
+        },
+        "board": {
+          "label": "Board colour",
+          "hint": "Solder mask colour",
+          "options": [
+            "Green",
+            "Blue",
+            "Black"
+          ]
+        },
+        "gloss": {
+          "label": "Mask gloss",
+          "hint": "Strength of the glossy highlights"
+        },
+        "parts": {
+          "label": "SMD parts",
+          "hint": "How many SMD parts; 0 means none"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "zengarden": {
+      "name": "Zen Garden",
+      "desc": "Icons become moss-covered rock islands in raked white gravel; ripples follow the icons and settle into straight lines far away; a maple over a bamboo fence drops red leaves, and at night the stone lantern glows",
+      "groups": [
+        "Garden",
+        "Light",
+        "Scenery",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Ripple reach",
+          "hint": "How far the rings follow the icons before turning into straight lines"
+        },
+        "isle": {
+          "label": "Moss island size",
+          "hint": "Width of the moss island around icons"
+        },
+        "rake": {
+          "label": "Rake spacing",
+          "hint": "How far apart the raked lines are"
+        },
+        "stones": {
+          "label": "Stones",
+          "hint": "Amount of rocks and stepping stones"
+        },
+        "shade": {
+          "label": "Dappled shade",
+          "hint": "Strength of the drifting light and shade; 0 for none"
+        },
+        "leaves": {
+          "label": "Falling leaves",
+          "hint": "Roughly how many maple leaves fall per minute; 0 for none"
+        },
+        "bird": {
+          "label": "Bird",
+          "hint": "A sparrow that visits the gravel by day",
+          "options": [
+            "Off",
+            "On"
+          ]
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "dunes": {
+      "name": "Dunes",
+      "desc": "Your icons become oases in a sea of sharp-crested dunes with palms, ponds and tents; wind blows sand off the crests, a camel caravan leaves fading footprints, and at night campfires glow and sand foxes roam",
+      "groups": [
+        "Oasis",
+        "Dunes",
+        "Life",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Oasis size",
+          "hint": "How big the oasis around your icons is"
+        },
+        "palms": {
+          "label": "Palms",
+          "hint": "How many palms ring the oases"
+        },
+        "dune": {
+          "label": "Dune size",
+          "hint": "Spacing of the dunes; larger is broader"
+        },
+        "wind": {
+          "label": "Wind",
+          "hint": "Blowing sand, ripples, footprint fading and dust devils"
+        },
+        "caravan": {
+          "label": "Caravan",
+          "hint": "Number of camels; 0 for none"
+        },
+        "lizards": {
+          "label": "Lizards",
+          "hint": "Lizards by day; sand foxes follow at night"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        }
+      }
+    },
+    "metropolis": {
+      "name": "Metropolis",
+      "desc": "A modern city seen straight down from a drone: blocks, a river and traffic, with your icons resting in parks; by day towers cast long shadows, at night the grid glows with streetlights, headlight streams and blinking beacons",
+      "groups": [
+        "Parks",
+        "City",
+        "Traffic",
+        "Night"
+      ],
+      "params": {
+        "sigma": {
+          "label": "Park size",
+          "hint": "How much room around the icons"
+        },
+        "green": {
+          "label": "Greenery",
+          "hint": "Trees in parks, street trees and roof gardens"
+        },
+        "tower": {
+          "label": "Tower height",
+          "hint": "How tall the towers get, and how long their shadows are"
+        },
+        "river": {
+          "label": "River width",
+          "hint": "River through the city; 0 hides it"
+        },
+        "traffic": {
+          "label": "Traffic",
+          "hint": "Cars and buses on the roads"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
+        },
+        "glow": {
+          "label": "Light intensity",
+          "hint": "Brightness of streetlights, headlights and rooftop lights at night"
+        }
+      }
+    },
+    "seasons": {
+      "name": "Four Seasons Forest",
+      "desc": "A drone's-eye forest: your icons sit in clearings and trees fill everything else; choose pine, spring, summer, autumn, cherry blossom or winter, and set the weather: clear, cloudy, rain, snow, fog or wind",
+      "groups": [
+        "Season & Weather",
+        "Clearings",
+        "Forest",
+        "Night"
+      ],
+      "params": {
+        "season": {
+          "label": "Season",
+          "hint": "Sets trees, colours, ground and falling particles; Auto follows the calendar (flipped for southern-hemisphere cities)",
+          "options": [
+            "Pine",
+            "Spring",
+            "Summer",
+            "Autumn",
+            "Cherry blossom",
+            "Winter",
+            "Auto"
+          ]
+        },
+        "weather": {
+          "label": "Weather",
+          "hint": "Live: updates every 20 minutes from the chosen city's real weather (Open-Meteo; only the city's coordinates are sent)",
+          "options": [
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Live"
+          ]
+        },
+        "city": {
+          "label": "City",
+          "hint": "City used for live weather and auto season",
+          "options": [
+            "Bengaluru",
+            "Mumbai",
+            "Delhi",
+            "Singapore",
+            "Sydney",
+            "London",
+            "New York",
+            "San Francisco",
+            "Tokyo"
+          ]
+        },
+        "sigma": {
+          "label": "Clearing size",
+          "hint": "How far clearings reach around icons"
+        },
+        "warp": {
+          "label": "Edge wobble",
+          "hint": "How irregular clearing edges are"
+        },
+        "density": {
+          "label": "Tree density",
+          "hint": "Lower values show more ground between trees"
+        },
+        "wildlife": {
+          "label": "Wildlife",
+          "hint": "Number of birds and deer"
+        },
+        "night": {
+          "label": "Night mode",
+          "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
+          "options": [
+            "Off",
+            "On",
+            "Auto"
+          ]
         }
       }
     }

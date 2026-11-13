@@ -1,3 +1,23 @@
+# Desktopia
+
+A private macOS build of an adaptive live wallpaper: the scenery (clouds, beaches, cities, forests and more) shapes itself around your desktop icons and widgets.
+
+Desktopia is based on [Deskland](https://github.com/BLEZZ0102/Deskland) by BLEZZ0102 and contributors, and remains under the [GPL-3.0](LICENSE). It is renamed with a new icon because the Deskland name and icon are not licensed for modified versions (see [TRADEMARKS.md](TRADEMARKS.md)). The original author's paid Wallpaper-edition themes are not included; all extra themes here are original.
+
+## macOS quick start
+
+```bash
+host-mac/build.sh                 # builds host-mac/build/Desktopia.app
+open host-mac/build/Desktopia.app
+host-mac/build.sh --universal --dmg   # shareable DMG for Apple silicon + Intel
+```
+
+Allow Desktopia in System Settings → Privacy & Security → Accessibility so the scene can follow your icons. See [host-mac/README.md](host-mac/README.md) for details.
+
+---
+
+The original Deskland README follows.
+
 # Deskland Preview
 
 **Adaptive Windows wallpaper that makes your desktop icons part of the scenery.**

@@ -6,31 +6,55 @@ import ApplicationServices
 // macOS 的辅助功能 / AppleScript / CGWindowList 都用"主屏左上角为原点、单位为点"的全局坐标。
 
 struct DesktopScreen: Equatable {
+    var id: CGDirectDisplayID
     var frame: NSRect        // Cocoa 坐标（左下角原点）
     var visible: NSRect      // 去掉菜单栏和程序坞
     var scale: CGFloat
     var safe: [Int]          // 上, 右, 下, 左（点 = CSS px）
+    var topLeft: CGRect      // 全局"主屏左上角为原点"坐标里的整块屏幕（与辅助功能 / CGWindowList 一致）
+    var isPrimary: Bool
 
-    static func primary() -> DesktopScreen? {
-        guard let s = NSScreen.screens.first else { return nil }       // 第一个屏幕 = 有菜单栏的主屏 = 全局坐标原点
-        let f = s.frame, v = s.visibleFrame
-        let safe = [f.maxY - v.maxY, f.maxX - v.maxX, v.minY - f.minY, v.minX - f.minX].map { max(0, Int($0.rounded())) }
-        return DesktopScreen(frame: f, visible: v, scale: s.backingScaleFactor, safe: safe)
+    /// 所有显示器；第一个是有菜单栏的主屏（全局坐标原点）
+    static func all() -> [DesktopScreen] {
+        guard let primaryMaxY = NSScreen.screens.first?.frame.maxY else { return [] }
+        return NSScreen.screens.enumerated().compactMap { i, s in
+            guard let num = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            let f = s.frame, v = s.visibleFrame
+            let safe = [f.maxY - v.maxY, f.maxX - v.maxX, v.minY - f.minY, v.minX - f.minX].map { max(0, Int($0.rounded())) }
+            return DesktopScreen(id: num.uint32Value, frame: f, visible: v, scale: s.backingScaleFactor, safe: safe,
+                                 topLeft: CGRect(x: f.minX, y: primaryMaxY - f.maxY, width: f.width, height: f.height), isPrimary: i == 0)
+        }
     }
+    static func primary() -> DesktopScreen? { all().first }
 
     var pixelSize: (w: Int, h: Int) { (Int((frame.width * scale).rounded()), Int((frame.height * scale).rounded())) }
 
-    /// 全局"左上角原点"的点坐标矩形 → 主屏物理像素 [l, t, r, b]
+    /// 全局左上角原点的点坐标矩形 → 本屏物理像素 [l, t, r, b]
     func pixels(_ r: CGRect) -> [Int] {
-        let x0 = r.minX - frame.minX, y0 = r.minY                     // 主屏左上角是 (0, 0)
+        let x0 = r.minX - topLeft.minX, y0 = r.minY - topLeft.minY
         return [x0, y0, x0 + r.width, y0 + r.height].map { Int(($0 * scale).rounded()) }
     }
 
-    /// 可用区域（去掉菜单栏和程序坞），左上角原点
+    /// 可用区域（去掉菜单栏和程序坞），全局左上角原点
     var visibleTopLeft: CGRect {
-        CGRect(x: visible.minX, y: frame.maxY - visible.maxY, width: visible.width, height: visible.height)
+        CGRect(x: visible.minX, y: topLeft.minY + (frame.maxY - visible.maxY), width: visible.width, height: visible.height)
     }
-    var boundsTopLeft: CGRect { CGRect(x: frame.minX, y: 0, width: frame.width, height: frame.height) }
+    var boundsTopLeft: CGRect { topLeft }
+
+    /// 每个矩形只交给与它重叠面积最大的那块屏幕（并列时主屏优先），一个图标不会被两块屏幕同时画
+    static func assign(_ rects: [CGRect], to screens: [DesktopScreen]) -> [CGDirectDisplayID: [CGRect]] {
+        var out: [CGDirectDisplayID: [CGRect]] = [:]
+        for r in rects where r.width.isFinite && r.height.isFinite && r.width > 0 && r.height > 0 {
+            var best: DesktopScreen?, bestArea: CGFloat = 0
+            for s in screens {
+                let i = s.topLeft.intersection(r)
+                let a = i.isNull ? 0 : i.width * i.height
+                if a > bestArea { bestArea = a; best = s }
+            }
+            if let best { out[best.id, default: []].append(r) }
+        }
+        return out
+    }
 }
 
 // 系统设置里"在桌面上显示项目 / 小组件"的开关（Finder、台前调度）
@@ -56,6 +80,29 @@ enum DesktopPrefs {
         return !(bool("com.apple.WindowManager", "StandardHideWidgets") ?? false)
     }
 
+    /// 现场判断桌面项目有没有被系统藏起来（"点按墙纸以显示桌面"、台前调度）：
+    /// 在桌面图标层上，访达的图标窗口和"窗口管理器"的遮挡窗口谁在前面（只看位置、层级和透明度）。
+    /// 返回 nil 表示没有可用信号，交给偏好设置判断。思路来自 Jeremy Day 的 Mac 宿主。
+    static func iconsHiddenLive(screen: DesktopScreen) -> Bool? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        let iconLevel = Int(CGWindowLevelForKey(.desktopIconWindow))
+        let full = screen.topLeft.width * screen.topLeft.height
+        for w in list {                                            // 前面的窗口先出现
+            guard (w[kCGWindowLayer as String] as? Int) == iconLevel,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                  let b = w[kCGWindowBounds as String] as? [String: Any],
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { continue }
+            let i = r.intersection(screen.topLeft)
+            guard !i.isNull, i.width * i.height >= full * 0.98 else { continue }
+            switch w[kCGWindowOwnerName as String] as? String {
+            case "Finder": return false
+            case "WindowManager": return true
+            default: continue
+            }
+        }
+        return nil
+    }
+
     /// 访达"使用叠放"：图标被收进叠放，AppleScript 读到的位置不可靠，只能靠辅助功能
     static var stacksOn: Bool {
         CFPreferencesAppSynchronize("com.apple.finder" as CFString)
@@ -78,7 +125,7 @@ enum IconReadError: Error { case notAuthorized, unavailable(String) }
 // 所有调用都在后台串行队列里做，访达卡住时不会拖住主线程。
 final class IconReader {
     private let queue = DispatchQueue(label: "deskland.icons", qos: .utility)
-    private var desktopArea: AXUIElement?
+    private var desktopAreas: [AXUIElement] = []
     private var finderPid: pid_t = 0
     private var script: NSAppleScript?
     private var labelFont: (size: CGFloat, font: NSFont)?
@@ -97,7 +144,7 @@ final class IconReader {
         guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
             return .failure(.unavailable("访达没有运行"))
         }
-        if finder.processIdentifier != finderPid { finderPid = finder.processIdentifier; desktopArea = nil }
+        if finder.processIdentifier != finderPid { finderPid = finder.processIdentifier; desktopAreas = [] }
         if AXIsProcessTrusted() {
             if let rects = readAX() { lastSource = "ax"; return .success(IconSample(rects: rects, source: "ax")) }
         }
@@ -122,45 +169,44 @@ final class IconReader {
     private func children(_ e: AXUIElement) -> [AXUIElement] { attr(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
     private func role(_ e: AXUIElement) -> String { attr(e, kAXRoleAttribute) as? String ?? "" }
 
-    private func findDesktopArea() -> AXUIElement? {
+    /// 访达的桌面滚动区域：每块显示器一个（描述是 "desktop"；被本地化时退而求其次，找和某块屏幕一样大的）
+    private func findDesktopAreas() -> [AXUIElement] {
         let app = AXUIElementCreateApplication(finderPid)
         AXUIElementSetMessagingTimeout(app, 0.5)
-        let screen = NSScreen.screens.first?.frame.size ?? .zero
-        var level = [app], best: AXUIElement?
+        let sizes = NSScreen.screens.map { $0.frame.size }
+        var level = [app], named: [AXUIElement] = [], sized: [AXUIElement] = []
         for _ in 0..<3 {
             var next: [AXUIElement] = []
             for e in level {
                 for c in children(e) {
                     if role(c) == kAXScrollAreaRole {
                         let desc = (attr(c, kAXDescriptionAttribute) as? String ?? "").lowercased()
-                        if desc == "desktop" { return c }
-                        // 描述可能被本地化：退而求其次，找和主屏一样大的滚动区域
-                        if let f = frame(c), abs(f.width - screen.width) < 2, abs(f.height - screen.height) < 2 { best = c }
+                        if desc == "desktop" { named.append(c) }
+                        else if let f = frame(c), sizes.contains(where: { abs(f.width - $0.width) < 2 && abs(f.height - $0.height) < 2 }) { sized.append(c) }
                     }
                     next.append(c)
                 }
             }
-            if best != nil { return best }
+            if !named.isEmpty { return named }
             level = next
         }
-        return nil
+        return sized
     }
 
     private static let containerRoles: Set<String> = [kAXGroupRole, kAXListRole, kAXScrollAreaRole, "AXLayoutArea", "AXOutline"]
 
     private func readAX() -> [CGRect]? {
-        if desktopArea == nil { desktopArea = findDesktopArea() }
-        guard let area = desktopArea else { return nil }
-        if attr(area, kAXRoleAttribute) == nil { desktopArea = nil; return nil }   // 访达重启后元素失效
+        if desktopAreas.isEmpty || desktopAreas.contains(where: { attr($0, kAXRoleAttribute) == nil }) { desktopAreas = findDesktopAreas() }   // 访达重启后元素失效
+        guard !desktopAreas.isEmpty else { return nil }
         var out: [CGRect] = []
-        var level = children(area)
+        var level = desktopAreas.flatMap { children($0) }
         for _ in 0..<3 {
             var next: [AXUIElement] = []
             for e in level {
                 let r = role(e)
                 if IconReader.containerRoles.contains(r) { next.append(contentsOf: children(e)); continue }
                 // 访达给的是"图标 + 文件名"的整体范围（实测与 AppleScript 中心点 + 显示选项推算的结果一致）
-                guard let f = frame(e), f.width > 8, f.height > 8 else { continue }
+                guard let f = frame(e), f.width > 8, f.height > 8, f.width < 1000, f.height < 1000, out.count < 2000 else { continue }
                 out.append(f)
             }
             level = next
@@ -252,20 +298,21 @@ enum WidgetReader {
         return ncPids
     }
 
-    static func read(screen: DesktopScreen) -> [CGRect] {
+    /// 所有屏幕上的小组件（全局坐标）。只要桌面图标层之上两层（真正放好的小组件）：
+    /// 拖动时系统会临时加半透明的"落点"窗口（再低一层）和抬起的那个（普通窗口之上），都不算。
+    static func read(screens: [DesktopScreen]) -> [CGRect] {
         let pids = notificationCenterPids()
         guard !pids.isEmpty, let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
-        let desktopLevel = Int(CGWindowLevelForKey(.desktopWindow)), normal = Int(CGWindowLevelForKey(.normalWindow))
-        let bounds = screen.boundsTopLeft
+        let iconLevel = Int(CGWindowLevelForKey(.desktopIconWindow)), normal = Int(CGWindowLevelForKey(.normalWindow))
         var out: [CGRect] = []
         for w in list {
             guard let pid = w[kCGWindowOwnerPID as String] as? Int32, pids.contains(pid),
-                  let layer = w[kCGWindowLayer as String] as? Int, layer > desktopLevel, layer < normal,
+                  let layer = w[kCGWindowLayer as String] as? Int, layer >= iconLevel + 2, layer < normal,
                   let b = w[kCGWindowBounds as String] as? [String: Any],
                   let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { continue }
-            if (w[kCGWindowAlpha as String] as? Double ?? 1) <= 0.01 { continue }
-            if r.width >= bounds.width - 2 && r.height >= bounds.height - 2 { continue }   // 整屏的通知中心面板
-            if r.width < 40 || r.height < 40 || !bounds.intersects(r) { continue }
+            if (w[kCGWindowAlpha as String] as? Double ?? 1) < 0.5 { continue }
+            if screens.contains(where: { r.width >= $0.topLeft.width - 2 && r.height >= $0.topLeft.height - 2 }) { continue }   // 整屏的通知中心面板
+            if r.width < 40 || r.height < 40 || !screens.contains(where: { $0.topLeft.intersects(r) }) { continue }
             out.append(r)
         }
         return out.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
@@ -274,19 +321,35 @@ enum WidgetReader {
 
 // ---------------------------------------------------------------- 有窗口最大化 / 铺满可用区域时暂停
 enum CoverCheck {
-    /// 返回盖住整个可用区域的普通窗口所属程序名；没有返回 nil
+    /// 普通窗口把可用区域盖住了：一个窗口铺满，或几个窗口拼起来盖住 94% 以上（32×20 的采样格）。
+    /// 返回遮挡的程序名（几个就列几个）；没盖住返回 nil。思路来自 willi 的 Mac 移植。
     static func coveringApp(screen: DesktopScreen) -> String? {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
         let me = ProcessInfo.processInfo.processIdentifier
-        let target = screen.visibleTopLeft.insetBy(dx: 2, dy: 2)
+        let area = screen.visibleTopLeft.insetBy(dx: 2, dy: 2)
+        var rects: [(CGRect, String)] = []
         for w in list {
             guard (w[kCGWindowLayer as String] as? Int) == 0,
                   (w[kCGWindowOwnerPID as String] as? Int32) != me,
-                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.5,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) >= 0.95,
+                  !["WindowManager", "Dock", "Window Server"].contains(w[kCGWindowOwnerName as String] as? String ?? ""),   // 系统的手势遮罩、台前调度缩略图不算"程序窗口"
                   let b = w[kCGWindowBounds as String] as? [String: Any],
-                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { continue }
-            if r.contains(target) { return w[kCGWindowOwnerName as String] as? String ?? "?" }
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary), r.intersects(area) else { continue }
+            let owner = w[kCGWindowOwnerName as String] as? String ?? "?"
+            if r.contains(area) { return owner }
+            rects.append((r, owner))
         }
-        return nil
+        guard !rects.isEmpty else { return nil }
+        let cols = 32, rows = 20
+        var covered = 0
+        var owners = Set<String>()
+        for y in 0..<rows {
+            for x in 0..<cols {
+                let pt = CGPoint(x: area.minX + (CGFloat(x) + 0.5) * area.width / CGFloat(cols),
+                                 y: area.minY + (CGFloat(y) + 0.5) * area.height / CGFloat(rows))
+                if let hit = rects.first(where: { $0.0.contains(pt) }) { covered += 1; owners.insert(hit.1) }
+            }
+        }
+        return covered >= Int(Double(cols * rows) * 0.94) ? owners.sorted().joined(separator: "、") : nil
     }
 }
