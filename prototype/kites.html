@@ -127,26 +127,35 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
   l /= sc;
   float aa = 1.0 / sc;
   vec3 tint = vec3(0.60, 0.63, 0.74);
-  if (ty < 0.18) {                                   // 水箱
-    float r = 8.0 + 4.0 * hx;
-    float ds = min(length(l - SUN * 6.0), min(length(l - SUN * 12.0), length(l - SUN * 18.0))) - r;
-    col = mix(col, col * tint, ss(1.5 * aa, -1.0 * aa, ds) * 0.85);
-    float d = length(l) - r;
-    float m = ss(0.9 * aa, -0.5 * aa, d);
-    if (m > 0.0) {
-      vec3 tc = hx < 0.7 ? vec3(0.10, 0.12, 0.16) : vec3(0.80, 0.75, 0.64);
-      vec3 c = tc;
-      c = mix(c, tc * 1.6 + 0.05, ss(1.2, 0.0, abs(d + 1.6)) * 0.6);
-      float ld = length(l) - r * 0.52;
-      c = mix(c, tc * 1.3 + 0.02, ss(0.8, -0.6, ld) * 0.8);
-      c *= 1.0 - 0.35 * ss(0.9, 0.0, abs(ld));
-      c = mix(c, tc * 1.8 + 0.08, ss(1.5, 0.6, length(l)));
-      float hl = ss(r * 0.4, 0.0, length(l - vec2(-0.35, -0.35) * r));
-      c += (hx < 0.7 ? vec3(0.20, 0.24, 0.30) : vec3(0.16)) * hl;
-      col = mix(col, c, m);
-      if (m > 0.5) cls = 0.55;
+  if (ty < 0.12) {                                   // 蓝色水箱（一组两只）
+    float r = 8.0 + 3.0 * hx;
+    float ds = 9.0;
+    for (int q = 0; q < 2; q++) {
+      vec2 cq = vec2((float(q) - 0.5) * r * 2.2, float(q) * 3.0 - 1.0);
+      float rr = r * (q == 0 ? 1.0 : 0.82);
+      ds = min(ds, min(length(l - cq - SUN * 6.0), min(length(l - cq - SUN * 12.0), length(l - cq - SUN * 18.0))) - rr);
     }
-  } else if (ty < 0.30) {                            // 楼梯间
+    col = mix(col, col * tint, ss(1.5 * aa, -1.0 * aa, ds) * 0.85);
+    for (int q = 0; q < 2; q++) {
+      vec2 cq = vec2((float(q) - 0.5) * r * 2.2, float(q) * 3.0 - 1.0);
+      float rr = r * (q == 0 ? 1.0 : 0.82);
+      vec2 lq = l - cq;
+      float d = length(lq) - rr;
+      float m = ss(0.9 * aa, -0.5 * aa, d);
+      if (m > 0.0) {
+        vec3 tc = hx < 0.75 ? vec3(0.16, 0.36, 0.70) : vec3(0.12, 0.13, 0.16);
+        vec3 c = tc;
+        c = mix(c, tc * 1.5 + 0.05, ss(1.2, 0.0, abs(d + 1.6)) * 0.6);
+        float ld = length(lq) - rr * 0.52;
+        c = mix(c, tc * 1.3 + 0.02, ss(0.8, -0.6, ld) * 0.8);
+        c *= 1.0 - 0.35 * ss(0.9, 0.0, abs(ld));
+        c = mix(c, vec3(0.9, 0.92, 0.95), ss(1.5, 0.6, length(lq)) * 0.6);
+        c += vec3(0.2, 0.24, 0.3) * ss(rr * 0.4, 0.0, length(lq - vec2(-0.35, -0.35) * rr));
+        col = mix(col, c, m);
+        if (m > 0.5) cls = 0.55;
+      }
+    }
+  } else if (ty < 0.18) {                            // 楼梯间
     if (hx > 0.5) l = l.yx;
     vec2 hf = vec2(11.5 + 3.0 * hx, 13.0 + 2.0 * hx);
     float ds = min(sdBox(l - SUN * 8.0, hf), min(sdBox(l - SUN * 15.0, hf), sdBox(l - SUN * 23.0, hf)));
@@ -163,18 +172,17 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
       col = mix(col, c, m);
       if (m > 0.5) cls = 0.55;
     }
-    if (length(l - vec2(0.0, hf.y + 1.8)) < 1.2) emi = vec4(1.0, 0.74, 0.34, 1.0);
-  } else if (ty < 0.46) {                            // 盆栽
+    if (length(l - vec2(0.0, hf.y + 1.8)) < 1.4) emi = vec4(1.0, 0.74, 0.34, 1.0);
+    else if (ss(7.0, 1.0, length(l - vec2(0.0, hf.y + 4.5))) > 0.3) emi = vec4(1.0, 0.7, 0.35, 0.3);   // 门口漏出的暖光
+  } else if (ty < 0.36) {                            // 盆栽
     float shm = 0.0;
     for (int j = 0; j < 3; j++) {
-      float an = float(j) * 2.094 + hx * 6.28;
-      vec2 q = l - vec2(cos(an), sin(an)) * 7.5;
+      vec2 q = l - vec2((float(j) - 1.0) * 10.5, 0.0);
       shm = max(shm, ss(1.4 * aa, -1.0 * aa, length(q - SUN * 3.8) - 5.0));
     }
     col = mix(col, col * tint, shm * 0.8);
     for (int j = 0; j < 3; j++) {
-      float an = float(j) * 2.094 + hx * 6.28;
-      vec2 q = l - vec2(cos(an), sin(an)) * 7.5;
+      vec2 q = l - vec2((float(j) - 1.0) * 10.5, 0.0);
       float dp = length(q) - 5.6;
       float mp = ss(0.8 * aa, -0.5 * aa, dp);
       if (mp > 0.0) {
@@ -188,7 +196,7 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
         if (mp > 0.5) cls = 0.55;
       }
     }
-  } else if (ty < 0.55) {                            // 绳床
+  } else if (ty < 0.48) {                            // 绳床
     if (hx > 0.5) l = l.yx;
     vec2 hf = vec2(9.5, 15.5);
     col = mix(col, col * tint, ss(1.4 * aa, -1.0 * aa, sdBox(l - SUN * 3.0, hf)) * 0.6);
@@ -201,7 +209,7 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
       col = mix(col, c, m);
       if (m > 0.5) cls = 0.55;
     }
-  } else if (ty < 0.64) {                            // 地毯
+  } else if (ty < 0.58) {                            // 地毯
     if (hx > 0.5) l = l.yx;
     vec2 hf = vec2(14.0, 9.5);
     float m = ss(0.8 * aa, -0.5 * aa, sdBox(l, hf));
@@ -211,14 +219,12 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
       vec3 r1 = hx < 0.5 ? vec3(0.62, 0.14, 0.12) : vec3(0.16, 0.26, 0.50);
       vec3 r3 = hx < 0.5 ? vec3(0.16, 0.26, 0.50) : vec3(0.70, 0.35, 0.12);
       vec3 c = r1;
-      if (e < 0.84) c = vec3(0.90, 0.80, 0.55);
-      if (e < 0.68) c = r3;
-      if (qn.x + qn.y < 0.55) c = vec3(0.90, 0.80, 0.55);
-      if (qn.x + qn.y < 0.30) c = r1;
+      float stb = mod(floor(l.x / 3.0), 3.0);
+      if (e < 0.84) c = stb < 0.5 ? vec3(0.92, 0.84, 0.62) : stb < 1.5 ? r3 : vec3(0.18, 0.50, 0.45);
       c *= 0.9 + 0.1 * hash2(floor(l * 1.2));
       col = mix(col, c, m);
     }
-  } else if (ty < 0.73) {                            // 晒香料的垫子
+  } else if (ty < 0.68) {                            // 晒香料的垫子
     if (hx > 0.5) l = l.yx;
     for (int j = 0; j < 2; j++) {
       float sg = j == 0 ? -1.0 : 1.0;
@@ -227,13 +233,13 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
       float m = ss(0.8 * aa, -0.5 * aa, d);
       if (m > 0.0) {
         vec3 sp = spiceCol(fract(hx * 4.3 + (j == 0 ? 0.0 : 0.37)));
-        sp *= (0.88 + 0.24 * hash2(floor(q * 1.6) + hx * 50.0)) * (0.92 + 0.16 * ss(-9.0, 9.0, -(q.x + q.y) * 0.5));
+        sp *= (0.72 + 0.5 * hash2(floor(q * 1.3) + hx * 50.0)) * (0.92 + 0.16 * ss(-9.0, 9.0, -(q.x + q.y) * 0.5));
         sp = mix(sp, vec3(0.86, 0.82, 0.72), ss(-1.6 * aa, -0.6 * aa, d) * 0.9);
         col = mix(col, sp, m);
         if (m > 0.5) cls = 0.55;
       }
     }
-  } else if (ty < 0.80) {                            // 太阳能板
+  } else if (ty < 0.76) {                            // 太阳能板
     if (hx > 0.5) l = l.yx;
     vec2 hf = vec2(8.5, 12.5);
     float ds = min(sdBox(l - SUN * 3.0, hf), min(sdBox(l - SUN * 6.0, hf), sdBox(l - SUN * 9.0, hf)));
@@ -249,7 +255,9 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
       col = mix(col, c, m);
       if (m > 0.5) cls = 0.55;
     }
-  } else if (ty < 0.86) {                            // 卫星锅
+    float dtk = sdBox(l - vec2(0.0, -hf.y - 3.6), vec2(hf.x + 1.0, 3.2));
+    col = mix(col, mix(vec3(0.86, 0.88, 0.90), vec3(0.62, 0.66, 0.72), ss(-3.0, 3.0, l.y + hf.y + 3.6)), ss(0.7, -0.4, dtk));
+  } else if (ty < 0.79) {                            // 卫星锅
     float r = 6.5;
     float ds = min(length(l - SUN * 2.5), length(l - SUN * 5.0)) - r;
     col = mix(col, col * tint, ss(1.4 * aa, -1.0 * aa, ds) * 0.7);
@@ -261,6 +269,36 @@ void furn(vec2 l, float ty, float hx, float sc, inout vec3 col, inout float cls,
       c = mix(c, vec3(0.2, 0.2, 0.22), ss(0.7, 0.0, segD(l, vec2(0.0), vec2(-3.2, 3.0))) * 0.7);
       col = mix(col, c, m);
       if (m > 0.5) cls = 0.55;
+    }
+  } else if (ty < 0.90) {                            // 粉笔画的兰戈丽圆
+    float r = length(l), an = atan(l.y, l.x);
+    float R0 = 14.0 + 4.0 * hx;
+    float m = ss(1.0 * aa, -0.5 * aa, r - R0);
+    if (m > 0.0) {
+      float pt = ss(0.45, 0.55, 0.5 + 0.5 * cos(an * 8.0)) * ss(R0 * 0.8, R0 * 0.55, r) * ss(R0 * 0.2, R0 * 0.3, r);
+      float ring = ss(0.35, 0.0, abs(r - R0 * 0.9)) + ss(0.35, 0.0, abs(r - R0 * 0.5));
+      vec3 c = mix(vec3(0.95, 0.93, 0.88), vec3(0.93, 0.55, 0.62), pt);
+      c = mix(c, vec3(0.98, 0.84, 0.35), ss(R0 * 0.28, R0 * 0.2, r));
+      c = mix(c, vec3(0.98, 0.97, 0.92), clamp(ring, 0.0, 1.0));
+      col = mix(col, mix(col, c, 0.6), m);
+    }
+  } else {                                           // 备用风筝、线轮、茶杯
+    vec2 q = rot(l - vec2(-5.0, -3.0), 0.5 + hx * 2.0);
+    float kd = (abs(q.x) / 10.0 + abs(q.y) / 7.0 - 1.0) * 5.0;
+    vec3 kc = kitePal(floor(hx * 8.0));
+    col = mix(col, col * tint, ss(1.0, -1.0, (abs(q.x - 1.0) / 10.0 + abs(q.y - 1.0) / 7.0 - 1.0) * 5.0) * 0.4);
+    col = mix(col, kc * (0.9 + 0.1 * ss(-2.0, 2.0, q.y)), ss(0.7, -0.4, kd));
+    col = mix(col, vec3(0.3, 0.2, 0.12), ss(0.6, 0.1, abs(q.y)) * step(abs(q.x), 9.0) * ss(0.7, -0.4, kd) * 0.6);
+    for (int j = 0; j < 2; j++) {
+      vec2 sp = j == 0 ? vec2(7.0, 4.0) : vec2(9.5, -1.0);
+      float d = length(l - sp);
+      col = mix(col, vec3(0.80, 0.18, 0.16), ss(0.7, -0.4, d - 2.7));
+      col = mix(col, vec3(0.95, 0.80, 0.45), ss(0.7, -0.4, d - 1.2));
+    }
+    for (int j = 0; j < 2; j++) {
+      float d = length(l - vec2(-1.0 + 3.2 * float(j), 11.0));
+      col = mix(col, vec3(0.95, 0.93, 0.88), ss(0.6, -0.3, d - 1.6));
+      col = mix(col, vec3(0.72, 0.46, 0.18), ss(0.6, -0.3, d - 1.0));
     }
   }
 }
@@ -353,23 +391,29 @@ vec4 scene(vec2 p) {
   float sL = field((lo + hi) * 0.5);
   float k = mix(0.7, 1.0, ss(0.0, 60.0, sL));       // 每块屋顶一个固定值：墙和巷子宽度一致，墙端方正
   float ins = (3.0 + 2.4 * hB) * k;
-  float pw = 3.2 * k;
+  float pw = 4.2 * k;
   vec2 dl = min(p - lo, hi - p);
   vec2 dd = dl - vec2(ins);
   float de = min(dd.x, dd.y);
   float inB = max(ss(-0.8, 0.8, de), 1.0 - ss(0.02, 0.35, k));
 
   // 屋面：石灰刷白的粉彩色，靠近图标时汇成同一片平台色
-  vec3 rc = mix(roofPal(hA), terraceShared(p), ss(90.0, 40.0, sL));   // 靠近图标的平台共用一片柔和的主色，没有接缝
-  rc = limeTex(rc, p);
+  vec3 tpl = hA < 0.25 ? vec3(0.95, 0.93, 0.88) : hA < 0.5 ? vec3(0.94, 0.82, 0.80) : hA < 0.75 ? vec3(0.93, 0.84, 0.62) : vec3(0.80, 0.86, 0.90);
+  vec3 rc = mix(roofPal(hA), tpl, ss(90.0, 40.0, sL));   // 靠近图标的平台共用一片柔和的主色，没有接缝
+  rc = limeTex(rc, p) * (0.94 + 0.12 * hB);          // 每块屋顶略有高低明暗
   float eIn = de - pw;
   vec3 col = rc;
-  col *= 1.0 - 0.12 * ss(9.0, 0.0, eIn) * k;
+  col *= 1.0 - 0.18 * ss(11.0, 0.0, eIn) * k;
+  if (hD > 0.3) {                                    // 补过的灰泥
+    vec2 pc = lo + sz * vec2(0.2 + 0.6 * hE, 0.2 + 0.6 * hC);
+    float pd = sdBox(p - pc, vec2(8.0 + 10.0 * hA, 5.0 + 6.0 * hB));
+    col *= 1.0 + (hD > 0.65 ? 0.04 : -0.04) * ss(1.0, -1.0, pd) - 0.04 * ss(1.2, 0.0, abs(pd));
+  }
   float shx = 1.0 - ss(0.0, 9.0, p.x - (lo.x + ins + pw));
   float shy = 1.0 - ss(0.0, 7.0, p.y - (lo.y + ins + pw));
   float sh = max(shx, shy) * 0.75 * k;
   float bw = 14.0 + 40.0 * hC;
-  float nsh = (hB > 0.5 ? 1.0 - ss(bw * 0.5, bw, p.x - lo.x - ins - pw) : 1.0 - ss(bw * 0.5, bw, p.y - lo.y - ins - pw)) * step(0.6, hD);
+  float nsh = (hB > 0.5 ? 1.0 - ss(bw * 0.5, bw, p.x - lo.x - ins - pw) : 1.0 - ss(bw * 0.5, bw, p.y - lo.y - ins - pw)) * step(0.5, hD);
   sh = max(sh, nsh * 0.85);
   col *= mix(vec3(1.0), vec3(0.70, 0.72, 0.82), sh);
 
@@ -378,20 +422,21 @@ vec4 scene(vec2 p) {
   float litS = min(p.x - lo.x, p.y - lo.y) < min(hi.x - p.x, hi.y - p.y) ? 1.0 : 0.0;
   vec3 wallC = mix(rc, vec3(0.96, 0.94, 0.89), 0.7) * mix(0.90, 1.03, litS);
   wallC *= 1.0 - 0.18 * ss(1.0, 0.0, de);
+  wallC += 0.05 * ss(1.6, 0.0, abs(de - pw * 0.5)) * mix(0.6, 1.0, litS);   // 圆润的压顶
   col = mix(col, wallC, parM);
   float cls = parM > 0.5 ? 0.55 : 0.1 + 0.4 * clamp(eIn / 24.0, 0.0, 1.0);
   vec4 emi = vec4(0.0);
 
   // 陈设（只放在远离图标的位置，整个都在地块里面）
   float mnD = min(sz.x, sz.y);
-  float mg = clamp(0.2 * mnD, 9.0, 20.0);
+  float fsc = mnD > 120.0 ? clamp(mnD / 330.0, 0.55, 0.8) : 1.0;
+  float mg = clamp(0.2 * mnD, 9.0, 20.0) + (1.0 / fsc - 1.0) * 20.0;
   vec2 ilo = lo + vec2(ins + pw + mg), ihi = hi - vec2(ins + pw + mg);
   vec2 isz = ihi - ilo;
-  float fsc = clamp(mnD / 100.0, 0.6, 1.0);
   if (k > 0.6 && isz.x > 14.0 && isz.y > 14.0 && eIn > 0.0) {
     bool ax = isz.x >= isz.y;
-    float ns = clamp(floor((ax ? isz.x : isz.y) / 58.0), 1.0, 3.0);
-    for (int j = 0; j < 3; j++) {
+    float ns = clamp(floor((ax ? isz.x : isz.y) / 46.0), 1.0, 6.0);
+    for (int j = 0; j < 6; j++) {
       float fj = float(j);
       if (fj >= ns) break;
       vec2 hv = vec2(hash2(lo + hi * 0.3 + fj * 17.0 + 3.0), hash2(hi.yx + lo * 0.7 + fj * 23.0 + 8.0));
@@ -400,7 +445,7 @@ vec4 scene(vec2 p) {
       float u = (fj + 0.15 + 0.7 * hv.x) / ns;
       vec2 c = ax ? vec2(ilo.x + u * isz.x, mix(ilo.y, ihi.y, hv.y)) : vec2(mix(ilo.x, ihi.x, hv.y), ilo.y + u * isz.y);
       vec2 ll = p - c;
-      if (dot(ll, ll) > 1900.0) continue;
+      if (dot(ll, ll) > 5200.0) continue;
       if (field(c) < 45.0) continue;
       furn(ll, ty, hx, fsc, col, cls, emi);
     }
@@ -435,30 +480,41 @@ vec4 scene(vec2 p) {
   }
 
   // 灯串 / 油灯（夜里在 live 里发光）
-  float sty = hE < 0.4 ? 0.0 : hE < 0.65 ? 1.0 : hE < 0.85 ? 2.0 : 3.0;
-  if (k > 0.85 && sty > 0.5 && eIn > -pw && mnD > 40.0) {
+  float sty = hE < 0.10 ? 0.0 : hE < 0.52 ? 1.0 : hE < 0.78 ? 2.0 : 3.0;
+  if (k > 0.85 && sty > 0.5 && eIn > -pw && mnD > 40.0) {   // 每块屋顶只在一条女儿墙上挂一排灯
     float yT = lo.y + ins + pw * 0.5, yB = hi.y - ins - pw * 0.5, xL = lo.x + ins + pw * 0.5, xR = hi.x - ins - pw * 0.5;
     bool diya = sty > 1.5 && sty < 2.5;
-    float spc = diya ? 20.0 : 11.0 + 2.0 * hB;
-    float rad = diya ? 1.9 : 1.3;
+    float spc = diya ? 13.0 : 10.5 + 1.5 * hB;
+    float rad = diya ? 1.9 : 1.6;
     float e0 = ins + pw + 6.0;
-    vec3 bb = bulb(p.x, abs(p.y - yT), lo.x + e0, hi.x - e0, spc, rad);
-    vec3 b2 = bulb(p.x, abs(p.y - yB), lo.x + e0, hi.x - e0, spc, rad);
-    if (b2.x > bb.x) bb = b2;
-    if (!diya) {
-      b2 = bulb(p.y, abs(p.x - xL), lo.y + e0, hi.y - e0, spc, rad); if (b2.x > bb.x) bb = b2;
-      b2 = bulb(p.y, abs(p.x - xR), lo.y + e0, hi.y - e0, spc, rad); if (b2.x > bb.x) bb = b2;
-    }
+    float edg = floor(hC * 4.0);
+    vec3 bb = vec3(0.0, 0.0, 9.0);
+    if (edg < 0.5) bb = bulb(p.x, abs(p.y - yT), lo.x + e0, hi.x - e0, spc, rad);
+    else if (edg < 1.5) bb = bulb(p.x, abs(p.y - yB), lo.x + e0, hi.x - e0, spc, rad);
+    else if (edg < 2.5) bb = bulb(p.y, abs(p.x - xL), lo.y + e0, hi.y - e0, spc, rad);
+    else bb = bulb(p.y, abs(p.x - xR), lo.y + e0, hi.y - e0, spc, rad);
     if (bb.x > 0.02) {
       if (diya) {
-        vec3 dc = bb.z < 0.9 ? vec3(1.0, 0.78, 0.30) : vec3(0.62, 0.30, 0.18);
+        vec3 dc = bb.z < 1.2 ? vec3(1.0, 0.78, 0.30) : vec3(0.62, 0.30, 0.18);
         col = mix(col, dc, bb.x);
-        if (bb.z < 0.9 && bb.x > 0.5) emi = vec4(dc, 1.0);
+        if (bb.z < 1.2 && bb.x > 0.2) emi = vec4(dc, 1.0);
       } else {
-        vec3 bc = bulbCol(hash2(vec2(bb.y, hA * 40.0)));
+        vec3 bc = vec3(1.0, 0.72, 0.38);
         col = mix(col, bc, bb.x);
-        if (bb.x > 0.5) emi = vec4(bc, 1.0);
+        if (bb.x > 0.2) emi = vec4(bc, 1.0);
       }
+    }
+  }
+  if (k > 0.85 && sty < 2.5 && mnD > 50.0 && hC > 0.35) {   // 万寿菊花环：粗串珠，一段一段垂下
+    float ga0 = lo.x + ins + pw + 5.0, ga1 = hi.x - ins - pw - 5.0;
+    float uu = fract((p.x - ga0) / 56.0);
+    float sg = 6.0 * 4.0 * uu * (1.0 - uu) * step(ga0, p.x) * step(p.x, ga1);
+    vec3 g1 = bulb(p.x, abs(p.y - (lo.y + ins + pw * 0.5) - sg), ga0, ga1, 5.0, 2.3);
+    vec3 g2 = bulb(p.x, abs(p.y - (hi.y - ins - pw * 0.5) + sg), ga0, ga1, 5.0, 2.3);
+    if (g2.x > g1.x) g1 = g2;
+    if (g1.x > 0.02) {
+      vec3 gc = mod(g1.y, 2.0) < 1.0 ? vec3(0.98, 0.56, 0.06) : vec3(1.0, 0.80, 0.12);
+      col = mix(col, gc * (1.08 - 0.3 * g1.z / 2.3), g1.x);
     }
   }
   if (k > 0.85 && sty > 2.5 && mnD > 70.0) {         // 横跨屋顶的灯串
@@ -475,9 +531,9 @@ vec4 scene(vec2 p) {
       col = mix(col, vec3(0.2, 0.2, 0.22), rp * 0.45);
       vec3 b3 = bulb(pp.y, abs(ac), a0, a1, 12.0, 1.3);
       if (b3.x > 0.02) {
-        vec3 bc = bulbCol(hash2(vec2(b3.y + float(j) * 9.0, hA * 40.0)));
+        vec3 bc = vec3(1.0, 0.72, 0.38);
         col = mix(col, bc, b3.x);
-        if (b3.x > 0.5) emi = vec4(bc, 1.0);
+        if (b3.x > 0.2) emi = vec4(bc, 1.0);
       }
     }
   }
@@ -497,6 +553,7 @@ vec4 scene(vec2 p) {
   vec3 res = mix(laneC, col, inB);
   float a = inB > 0.5 ? cls : aLane;
   if (inB > 0.5 && emi.a > 0.5) { res = emi.rgb; a = 0.95; }
+  else if (inB > 0.5 && emi.a > 0.2) { res = mix(res, vec3(0.95, 0.70, 0.40), 0.4); a = 0.86; }
   res = wires(p, res, s0, 1.0 - inB);
   res = trees(p, res, a);
   res *= vec3(1.03, 1.0, 0.95);
@@ -590,9 +647,8 @@ vec4 catDraw(vec2 l, float ph, float t) {
 
 vec3 lampE(vec2 q) {
   vec4 s = stat(q);
-  if (s.a > 0.9) return s.rgb * 1.7;
-  if (s.a > 0.8 && s.a < 0.9) return vec3(1.0, 0.62, 0.28) * 0.8;
-  return vec3(0.0);
+  float w = ss(0.6, 0.92, s.a);
+  return mix(vec3(1.0, 0.68, 0.32), s.rgb * 1.3, 0.3) * w;
 }
 
 vec3 live(vec2 p, vec4 b) {
@@ -617,15 +673,26 @@ vec3 live(vec2 p, vec4 b) {
     col *= 1.0 - 0.30 * gold * oc * day;
   }
 
-  col = moon(col, nt);
+  vec3 chroma = col - vec3(dot(col, vec3(0.333)));
+  col = moon(col, nt) + chroma * 0.14 * nt;   // 夜里仍留一点粉彩，邻近屋顶有区别
+  float roofL = dot(b.rgb, vec3(0.333));
+  col += vec3(0.05, 0.06, 0.11) * nt * (0.4 + 0.6 * roofL) * step(0.09, b.a) * step(b.a, 0.6);   // 月光抬亮屋面，冷蓝紫
+  col += vec3(0.05, 0.055, 0.09) * nt * step(0.52, b.a) * step(b.a, 0.58);                      // 女儿墙顶的月光
 
   // 夜里的灯：灯串、油灯、窗里漏出的光（暮色里随夜色渐渐亮起）
   float lg = LIGHTS * ss(0.08, 0.75, nt);
   if (lg > 0.01) {
-    vec3 g = lampE(p);
-    for (int i = 0; i < 5; i++) { float an = float(i) * 1.2566 + 0.3; g += lampE(p + vec2(cos(an), sin(an)) * 5.0) * 0.20; }
-    for (int i = 0; i < 7; i++) { float an = float(i) * 0.8976; g += lampE(p + vec2(cos(an), sin(an)) * 14.0) * 0.10; }
-    col += g * lg * (0.85 + 0.12 * sin(t * 5.3 + p.x * 0.21 + p.y * 0.17));
+    // 光晕：每个像素的取样环随机转一个角度、半径也抖一点，点光源不会被复制成一圈清晰的“鬼影”，而是化成柔和的光池
+    vec3 g = lampE(p) * 0.9;
+    float ra = hash2(floor(p) + 3.1) * 6.2832, rj = hash2(floor(p) + 7.7);
+    vec3 gp = vec3(0.0);
+    for (int i = 0; i < 12; i++) {
+      float fi = float(i), an = ra + fi * 2.39996;                        // 黄金角螺旋
+      float rr = 3.0 + 22.0 * sqrt((fi + rj) / 12.0);
+      gp += lampE(p + vec2(cos(an), sin(an)) * rr) * (1.0 - rr / 30.0);
+    }
+    g += gp * 0.16;
+    col += g * lg * 1.25 * (0.9 + 0.08 * sin(t * 3.1 + p.x * 0.05 + p.y * 0.04));
   }
 
   float fmk = ss(-4.0, 26.0, field(p));              // 图标附近：不画影子和绳子
@@ -649,9 +716,9 @@ vec3 live(vec2 p, vec4 b) {
     vec4 B = uObj[2 * i + 1];
     float v = fract(B.w) / 0.99;
     if (v < 0.01) continue;
-    vec2 q = p - (B.xy - vec2(cos(B.z), sin(B.z)) * 7.5) - SUN * 5.5;
-    if (dot(q, q) > 300.0) continue;
-    shP = max(shP, ss(2.0, -1.5, (length(rot(q, -B.z) / vec2(3.6, 6.4)) - 1.0) * 3.6) * v);
+    vec2 q = p - (B.xy - vec2(cos(B.z), sin(B.z)) * 9.0) - SUN * 6.5;
+    if (dot(q, q) > 500.0) continue;
+    shP = max(shP, ss(2.5, -1.5, (length(rot(q, -B.z) / vec2(4.7, 8.3)) - 1.0) * 4.7) * v);
   }
   for (int j = 0; j < 14; j++) {                      // 鸽子的影子（高处，淡而虚）
     if (24 + j >= uObjN) break;
@@ -722,7 +789,7 @@ vec3 live(vec2 p, vec4 b) {
     vec2 dv = K - H;
     float len = length(dv);
     if (len < 4.0) continue;
-    float sag = len * (0.03 + 0.05 * sin(t * 0.5 + float(i) * 2.1)) * (cut ? 2.2 : 1.0);
+    float sag = len * (0.03 + 0.05 * sin(t * 0.5 + float(i) * 2.1)) * (cut ? 2.2 : 1.0) * (1.0 + 0.8 * GUST);
     if (segD(p, H, K) > abs(sag) + 3.0) continue;
     vec2 u = dv / len, n = vec2(-u.y, u.x);
     vec2 dp = p - H;
@@ -740,16 +807,16 @@ vec3 live(vec2 p, vec4 b) {
     vec4 B = uObj[2 * i + 1];
     float v = fract(B.w) / 0.99;
     if (v < 0.01) continue;
-    vec2 q = p - (B.xy - vec2(cos(B.z), sin(B.z)) * 7.5);
-    if (dot(q, q) > 400.0) continue;
-    vec2 l = rot(q, -B.z);
+    vec2 q = p - (B.xy - vec2(cos(B.z), sin(B.z)) * 9.0);
+    if (dot(q, q) > 700.0) continue;
+    vec2 l = rot(q, -B.z) / 1.3;
     vec3 shirt = personShirt(floor(B.w));
     float ms = ss(0.7, -0.4, (length((l - vec2(-0.5, 0.0)) / vec2(3.4, 6.2)) - 1.0) * 3.4);
     vec3 c = shirt * (0.85 + 0.2 * ss(-5.0, 5.0, -l.y));
     float cov = ms;
     for (int s = 0; s < 2; s++) {
       float sg = s == 0 ? -1.0 : 1.0;
-      float ext = 7.0 + 0.8 * sin(t * 2.6 + float(i) + sg);
+      float ext = 7.4 + 1.2 * sin(t * 2.6 + float(i) + sg * 1.3);
       float ma = ss(0.6, -0.4, segD(l, vec2(0.4, sg * 5.4), vec2(ext, sg * 1.7)) - 1.15);
       c = mix(c, vec3(0.70, 0.50, 0.36), ma); cov = max(cov, ma);
     }
@@ -772,13 +839,14 @@ vec3 live(vec2 p, vec4 b) {
     float sc = kiteSc(alt, float(i));
     vec2 q = p - A.xy;
     if (dot(q, q) > 8100.0) continue;
+    rz += 0.10 * sin(t * 6.5 + float(i) * 2.1) * (0.5 + 0.5 * GUST);   // 风里轻轻晃
     vec2 l = rot(q, -rz);
     if (mod(floor(typ / 8.0), 2.0) > 0.5) {
       vec2 lt = l / sc;
       float s2 = -(lt.x + 22.0);
       float Lt = 44.0 + 14.0 * hh1(float(i) + 5.0);
       if (s2 > 0.0 && s2 < Lt) {
-        float yo = (3.0 + s2 * 0.09) * sin(s2 * 0.17 - t * 3.0 + float(i) * 2.3) * ss(0.0, 10.0, s2);
+        float yo = (3.6 + s2 * 0.11) * (1.0 + 0.5 * GUST) * sin(s2 * 0.17 - t * 4.6 + float(i) * 2.3) * ss(0.0, 10.0, s2);
         float dtl = (abs(lt.y - yo) - 1.4 * (1.0 - 0.4 * s2 / Lt)) * sc;
         float mt = ss(0.8, -0.4, dtl) * ss(Lt, Lt - 8.0, s2) * v;
         vec3 tcl = mix(kitePal(mod(typ, 8.0)), kitePal(mod(typ + 3.0 + float(i), 8.0)), ss(0.40, 0.60, fract(s2 / 9.0)));
@@ -806,29 +874,46 @@ vec3 live(vec2 p, vec4 b) {
     col = mix(col, moon(pg.rgb, nt), pg.a * v);
   }
 
+  // 远处偶尔绽放的小烟花：柔和、短暂
+  if (nt > 0.4) {
+    float fn = floor(t / 11.0), fph = (t - fn * 11.0) / 2.6;
+    if (fph < 1.0) {
+      vec2 fc = vec2(hash2(vec2(fn, 3.0)) * 0.7 + 0.15, hash2(vec2(fn, 7.0)) * 0.5 + 0.1) * uRes;
+      vec2 dq = p - fc;
+      float d = length(dq);
+      if (d < 70.0) {
+        float er = 1.0 - (1.0 - min(fph * 2.5, 1.0)) * (1.0 - min(fph * 2.5, 1.0));
+        float rad = 34.0 * er, fade = (1.0 - fph) * (1.0 - fph);
+        float sp = 0.35 + 0.65 * pow(0.5 + 0.5 * cos(atan(dq.y, dq.x) * 14.0 + fn), 2.0);
+        vec3 fcol = mix(vec3(1.0, 0.6, 0.25), vec3(0.6, 0.75, 1.0), hash2(vec2(fn, 11.0)));
+        float fm = ss(-4.0, 26.0, field(fc)) * ss(0.4, 0.8, nt);
+        col += fcol * (exp(-(d - rad) * (d - rad) / 7.0) * sp * 0.55 + exp(-d * d / 1100.0) * 0.12) * fade * fm * ss(0.0, 0.12, fph);
+      }
+    }
+  }
   // 夜里缓缓升空的孔明灯
-  if (nt > 0.03 && LIGHTS > 0.02) {
-    const float G = 280.0;
+  if (nt > 0.03) {
+    const float G = 200.0;
     vec2 wv = vec2(7.0, -5.0);
     vec2 c0 = floor((p - wv * t) / G);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
       vec2 c = c0 + vec2(float(i), float(j));
       float h = hash2(c + 91.0);
-      if (h > 0.35 * min(LIGHTS, 1.5)) continue;
+      if (h > 0.75 * min(max(LIGHTS, 0.5), 1.5)) continue;
       float lf = t / 52.0 + h * 7.0;
       float ph = fract(lf), n = floor(lf);
       vec2 off = vec2(hash2(c + n * 3.7 + 5.0), hash2(c + n * 5.1 + 9.0));
       vec2 pos = (c + 0.15 + 0.7 * off) * G + wv * t + vec2(sin(t * 0.6 + h * 40.0), cos(t * 0.5 + h * 30.0)) * 3.0;
       vec2 dq = p - pos;
       float d2 = dot(dq, dq);
-      if (d2 > 1900.0) continue;
-      float r = 2.6 + 4.5 * ph;
-      float al = ss(0.0, 0.14, ph) * ss(1.0, 0.65, ph) * ss(0.05, 0.6, nt) * ss(-10.0, 34.0, field(pos));
+      if (d2 > 3600.0) continue;
+      float r = 4.0 + 6.0 * ph;
+      float al = ss(0.0, 0.14, ph) * ss(1.0, 0.65, ph) * ss(0.02, 0.4, nt) * ss(-10.0, 34.0, field(pos));
       float d = sqrt(d2);
       vec3 lc = mix(vec3(1.0, 0.46, 0.14), vec3(1.0, 0.84, 0.48), ss(r, 0.0, d));
       col = mix(col, lc, ss(r, r * 0.6, d) * al * 0.95);
       col += vec3(1.0, 0.55, 0.2) * exp(-d2 / (6.0 * r * r)) * 0.35 * al;
-      col += vec3(1.0, 0.62, 0.28) * exp(-d2 / 900.0) * 0.10 * al * (0.4 + 0.6 * dot(b.rgb, vec3(0.33)));   // 灯光洒在附近屋顶上
+      col += vec3(1.0, 0.62, 0.28) * exp(-d2 / 1400.0) * 0.22 * al * (0.4 + 0.6 * dot(b.rgb, vec3(0.33)));   // 灯光洒在附近屋顶上
     }
   }
   return col;
@@ -926,7 +1011,8 @@ vec3 live(vec2 p, vec4 b) {
     const cl = (v) => Math.max(0, Math.min(1, v));
     const ang = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
     const u = { x0: SAFE.l + 26, x1: W - SAFE.r - 26, y0: SAFE.t + 26, y1: H - SAFE.b - 26 };
-    const na = Math.round(P.kites * (1 - 0.7 * night) * (1 - 0.9 * Math.min(1, rain * 1.4)));
+    this.night = night;
+    const na = Math.max(Math.min(2, Math.round(P.kites)) * (rain < 0.5 ? 1 : 0), Math.round(P.kites * (1 - 0.7 * night) * (1 - 0.9 * Math.min(1, rain * 1.4))));
     this.duelWait -= dt;
     if (this.duelWait <= 0) {
       this.duelWait = 12 + Math.random() * 10;
@@ -997,9 +1083,9 @@ vec3 live(vec2 p, vec4 b) {
       k.age += dt;
       const ramp = Math.min(1, k.age / 6), ease = ramp * ramp * (3 - 2 * ramp);
       k.dipT -= dt;
-      if (k.dipT <= 0 && k.dip <= 0 && k.age > 8 && k.duel < 0) { k.dip = 1.5; k.dipT = 7 + Math.random() * 9; }
+      if (k.dipT <= 0 && k.dip <= 0 && k.age > 8 && k.duel < 0) { k.dip = 1.5; k.dipS = Math.random() < 0.55 ? 1 : -0.4; k.dipT = 7 + Math.random() * 9; }
       let dipF = 1;
-      if (k.dip > 0) { k.dip -= dt; dipF = 1 - 0.4 * Math.sin(Math.PI * Math.max(0, 1 - k.dip / 1.5)); }
+      if (k.dip > 0) { k.dip -= dt; dipF = 1 - 0.4 * (k.dipS || 1) * Math.sin(Math.PI * Math.max(0, 1 - k.dip / 1.5)); }
       const sway = 1 + 0.8 * wnd + 1.2 * (this.gust || 0);
       const thT = k.th + sway * (0.32 * Math.sin(t * 0.21 + k.ph) + 0.16 * Math.sin(t * 0.53 + k.ph * 2));
       const Lc = (30 + (k.L0 - 30) * ease) * (1 + 0.08 * (this.gust || 0)) * (0.9 + 0.1 * Math.sin(t * 0.37 + k.ph * 1.7)) * dipF;
@@ -1127,7 +1213,7 @@ vec3 live(vec2 p, vec4 b) {
     for (let i = 0; i < 12; i++) {
       const k = this.K[i];
       if (k.vis <= 0.003 && k.pvis <= 0.003) { o.push([0, 0, 0, 0], [0, 0, 0, 0]); continue; }
-      const typ = k.col + 8 * k.tail + (k.mode === 'cut' ? 16 : 0) + 32 * k.lit;
+      const typ = k.col + 8 * k.tail + (k.mode === 'cut' ? 16 : 0) + 32 * (k.lit || (this.night > 0.4 && k.i < 2) ? 1 : 0);
       const code = Math.round(Math.max(0, Math.min(1, k.alt)) * 15);
       o.push([k.x, k.y, wrap(k.rot) + 8 * code, typ + Math.min(1, k.vis) * 0.99], [k.ax, k.ay, wrap(k.face), k.shirt + Math.min(1, k.pvis) * 0.99]);
     }
