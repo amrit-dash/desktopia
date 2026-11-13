@@ -25,7 +25,7 @@ VERSION="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["versi
 BUNDLE_ID="app.desktopia.mac"
 APP="build/Desktopia.app"
 MIN_OS="13.0"
-SOURCES=(Support.swift Spaces.swift Desktop.swift Web.swift WallpaperRestore.swift WallpaperMatch.swift Wallpaper.swift SettingsWindow.swift AppController.swift main.swift)
+SOURCES=(Updater.swift Support.swift Spaces.swift Desktop.swift Web.swift WallpaperRestore.swift WallpaperMatch.swift Wallpaper.swift SettingsWindow.swift AppController.swift main.swift)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/obj
@@ -44,6 +44,10 @@ else
 fi
 
 sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUNDLE_ID__/$BUNDLE_ID/g" -e "s/__MIN_OS__/$MIN_OS/g" Info.plist > "$APP/Contents/Info.plist"
+# 自更新用：源码文件夹和构建时的提交（DMG 版不需要，--dmg 时不写，分享出去的包里没有本机路径）
+if [[ $DMG == 0 ]] && git -C "$ROOT" rev-parse HEAD >/dev/null 2>&1; then
+  /usr/libexec/PlistBuddy -c "Add :DesktopiaSourceRepo string $ROOT" -c "Add :DesktopiaCommit string $(git -C "$ROOT" rev-parse HEAD)" "$APP/Contents/Info.plist"
+fi
 
 # 图标：host-mac/AppIcon.png 生成 .icns
 ICONSET="build/obj/AppIcon.iconset"

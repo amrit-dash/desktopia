@@ -34,6 +34,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var waitingForSpace = false
     private var signalSources: [DispatchSourceSignal] = []
     private var launchedAsLoginItem = false
+    private let updater = Updater()
+    private var updateItem: NSMenuItem!
     private var napGuard: NSObjectProtocol?           // 不让 App Nap 在小组件被抬起等"看似被遮住"的时刻把壁纸节流
     private var settingsWin: SettingsWindowController?
     private var watch: Timer?
@@ -82,6 +84,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         napGuard = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Live desktop wallpaper")
         match.start()                                        // 上次异常退出留下的壁纸恢复日志先处理
         startSurfaces()
+        scheduleUpdateChecks()
         if firstRun() {
             showWelcome(hotkeyOK: hotkeyOK)
             if !AXIsProcessTrusted() {                       // 第一次运行：请求辅助功能权限（系统会弹提示）
@@ -136,9 +139,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         allSpacesItem = NSMenuItem(title: "", action: #selector(toggleAllSpaces), keyEquivalent: "")
         thisSpaceItem = NSMenuItem(title: "", action: #selector(useThisSpace), keyEquivalent: "")
         coverItem = NSMenuItem(title: "", action: #selector(toggleCover), keyEquivalent: "")
+        updateItem = NSMenuItem(title: "", action: #selector(checkForUpdates), keyEquivalent: "")
         exitItem = NSMenuItem(title: "", action: #selector(exit), keyEquivalent: "q")
-        for i in [settingsItem, pauseItem, reloadItem, autoStartItem, matchItem, allSpacesItem, thisSpaceItem, coverItem, permItem, exitItem] { i!.target = self }
-        menu.items = [settingsItem, pauseItem, coverItem, reloadItem, .separator(), thisSpaceItem, allSpacesItem, matchItem, .separator(), autoStartItem, permItem, .separator(), exitItem]
+        for i in [settingsItem, pauseItem, reloadItem, autoStartItem, matchItem, allSpacesItem, thisSpaceItem, coverItem, permItem, updateItem, exitItem] { i!.target = self }
+        menu.items = [settingsItem, pauseItem, coverItem, reloadItem, .separator(), thisSpaceItem, allSpacesItem, matchItem, .separator(), autoStartItem, permItem, .separator(), updateItem, exitItem]
         statusItem.menu = menu
         applyMenuTexts()
     }
@@ -153,6 +157,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         allSpacesItem.title = I18n.t("traySpacesAll")
         thisSpaceItem.title = I18n.t("traySpacesHere")
         coverItem.title = I18n.t("trayPauseCovered")
+        updateItem.title = updater.behind > 0 ? I18n.t("trayUpdateAvailable", ["n": String(updater.behind)]) : I18n.t("trayUpdate")
         exitItem.title = I18n.t("trayExit")
     }
 
@@ -163,6 +168,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         matchItem.state = Settings.matchWallpaper ? .on : .off
         allSpacesItem.state = Settings.allSpaces ? .on : .off
         coverItem.state = Settings.pauseWhenCovered ? .on : .off
+        updateItem.isHidden = !updater.available
+        updateItem.title = updater.behind > 0 ? I18n.t("trayUpdateAvailable", ["n": String(updater.behind)]) : I18n.t("trayUpdate")
         allSpacesItem.isHidden = !Spaces.supported
         thisSpaceItem.isHidden = !Spaces.supported
         thisSpaceItem.state = !Settings.allSpaces && Spaces.currentUUID() == Settings.spaceUUID ? .on : .off
@@ -180,6 +187,41 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func reloadPage() { surfaces.values.forEach { $0.reload() } }
+
+    // ---------------------------------------------------------------- 自更新（私有版：从本机源码文件夹拉取、重建）
+    @objc private func checkForUpdates() {
+        updater.check { [weak self] st in
+            guard let self else { return }
+            if let err = st.error { self.alert(I18n.t("updateCheckFailed", ["msg": err])); return }
+            if st.behind == 0 { self.alert(I18n.t("updateNone")); return }
+            self.offerUpdate(st.behind)
+        }
+    }
+
+    private func offerUpdate(_ n: Int) {
+        let a = NSAlert()
+        a.messageText = AppInfo.name
+        a.informativeText = I18n.t("updateFound", ["n": String(n)])
+        a.addButton(withTitle: I18n.t("updateNow"))
+        a.addButton(withTitle: I18n.t("updateLater"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        Log.write("更新：开始拉取并重建")
+        updater.update(onError: { [weak self] msg in self?.alert(msg) }, relaunch: { [weak self] in self?.exit() })
+    }
+
+    private func scheduleUpdateChecks() {
+        guard updater.available else { return }
+        let run = { [weak self] in
+            self?.updater.check { st in
+                guard let self, st.error == nil, st.behind > 0 else { return }
+                Log.write("有 \(st.behind) 个新提交可更新")
+                self.applyMenuTexts()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { run() }
+        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in run() }
+    }
 
     @objc private func toggleCover() {
         Settings.pauseWhenCovered.toggle()

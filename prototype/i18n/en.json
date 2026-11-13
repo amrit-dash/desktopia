@@ -117,7 +117,10 @@
     "purchaseTheme": "“{name}” is included in the Wallpaper edition.",
     "purchaseMessage": "The preview includes Beach and Meadow forever. Get the Wallpaper edition to unlock more themes in the same Desktopia app.",
     "purchaseLater": "Keep exploring",
-    "purchaseWebsite": "Visit website"
+    "purchaseWebsite": "Visit website",
+    "citySearch": "Search a city…",
+    "cityNone": "No matching city",
+    "cityOffline": "Couldn't reach the city search. Check your connection."
   },
   "host": {
     "trayAutostartMac": "Open at Login",
@@ -126,6 +129,15 @@
     "traySpacesAll": "Show on all desktops",
     "traySpacesHere": "Use this desktop for Desktopia",
     "trayPauseCovered": "Pause when covered (save battery)",
+    "trayUpdate": "Check for Updates…",
+    "trayUpdateAvailable": "Update Desktopia ({n} new)…",
+    "updateNone": "Desktopia is up to date.",
+    "updateFound": "{n} new change(s) are in your repository. Update now? Desktopia will pull them, rebuild (about a minute) and restart.",
+    "updateNow": "Update now",
+    "updateLater": "Later",
+    "updateDirty": "Your source folder has uncommitted changes. Commit or stash them, then update again.",
+    "updateFailed": "The update didn't finish. Details: {path}",
+    "updateCheckFailed": "Couldn't check for updates: {msg}",
     "trayPermission": "Allow icon tracking…",
     "welcomeBodyMac": "Click the Desktopia icon in the menu bar{hotkey} to open the menu.",
     "welcomeHotkeyMac": " or press ⌃⌥H",
@@ -608,6 +620,7 @@
       "groups": [
         "Water",
         "Wildlife",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -622,6 +635,24 @@
         "koi": {
           "label": "Koi",
           "hint": "How many koi swim in the pond"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -640,6 +671,7 @@
       "groups": [
         "Islands",
         "Sea life",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -659,6 +691,24 @@
           "label": "Fish shoals",
           "hint": "Each shoal is 8 fish that gather, turn and scatter together"
         },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
         "night": {
           "label": "Night mode",
           "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
@@ -676,6 +726,7 @@
       "groups": [
         "Shore",
         "Lake",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -694,6 +745,24 @@
         "ducks": {
           "label": "Ducks",
           "hint": "Number of ducks on the lake"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -748,6 +817,7 @@
       "groups": [
         "Islets",
         "Sea",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -762,6 +832,24 @@
         "boats": {
           "label": "Sailboats",
           "hint": "Number of sailboats"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -780,6 +868,7 @@
       "groups": [
         "Clearing",
         "Forest",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -799,6 +888,24 @@
           "label": "Birds",
           "hint": "Birds that now and then fly over"
         },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
         "night": {
           "label": "Night mode",
           "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
@@ -816,6 +923,7 @@
       "groups": [
         "Orchard",
         "Petals",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -830,6 +938,24 @@
         "petals": {
           "label": "Falling petals",
           "hint": "How many petals drift on the breeze"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -848,6 +974,7 @@
       "groups": [
         "Squares",
         "Town",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -867,6 +994,24 @@
           "label": "Trees",
           "hint": "Trees around squares and yards"
         },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
         "night": {
           "label": "Night mode",
           "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
@@ -884,6 +1029,7 @@
       "groups": [
         "Squares",
         "Town",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -902,6 +1048,24 @@
         "color": {
           "label": "Colourful roofs",
           "hint": "How many blue and green roofs mix in"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -1008,6 +1172,7 @@
       "groups": [
         "Islands",
         "Sky",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -1034,6 +1199,24 @@
         "fliers": {
           "label": "Fliers",
           "hint": "Bird flocks and gliding creatures"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -1374,6 +1557,7 @@
         "Islands",
         "Ice",
         "Life",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -1413,6 +1597,24 @@
           "label": "Birds",
           "hint": "Ravens by day, snowy owls by night"
         },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
         "night": {
           "label": "Night mode",
           "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
@@ -1431,6 +1633,7 @@
         "Pond",
         "Leaves",
         "Wildlife",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -1457,6 +1660,24 @@
         "striders": {
           "label": "Water striders",
           "hint": "Striders skating on the water by day"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -1525,6 +1746,7 @@
         "Garden",
         "Light",
         "Scenery",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -1560,6 +1782,24 @@
             "On"
           ]
         },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
         "night": {
           "label": "Night mode",
           "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
@@ -1578,6 +1818,7 @@
         "Oasis",
         "Dunes",
         "Life",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -1605,6 +1846,24 @@
           "label": "Lizards",
           "hint": "Lizards by day; sand foxes follow at night"
         },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
+        },
         "night": {
           "label": "Night mode",
           "hint": "Moonlit colours. Auto follows your Mac's clock: dusk from 6:30 pm, dawn by 6:30 am",
@@ -1623,6 +1882,7 @@
         "Parks",
         "City",
         "Traffic",
+        "Weather & time",
         "Night"
       ],
       "params": {
@@ -1645,6 +1905,24 @@
         "traffic": {
           "label": "Traffic",
           "hint": "Cars and buses on the roads"
+        },
+        "wx": {
+          "label": "Weather",
+          "hint": "Live follows the city's real weather every 20 minutes; Off adds no weather effects",
+          "options": [
+            "Live",
+            "Clear",
+            "Cloudy",
+            "Rain",
+            "Snow",
+            "Fog",
+            "Windy",
+            "Off"
+          ]
+        },
+        "cityName": {
+          "label": "City",
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "night": {
           "label": "Night mode",
@@ -1673,7 +1951,7 @@
       "params": {
         "season": {
           "label": "Season",
-          "hint": "Sets trees, colours, ground and falling particles; Auto follows the calendar (flipped for southern-hemisphere cities)",
+          "hint": "Auto: temperate cities follow the calendar; tropical cities like those in India follow local climate (Feb–Mar blossom, Apr–May summer, Jun–Sep monsoon green, Oct–Nov autumn colours, Dec–Jan pine). Tour: a new season every 4 hours",
           "options": [
             "Pine",
             "Spring",
@@ -1681,7 +1959,8 @@
             "Autumn",
             "Cherry blossom",
             "Winter",
-            "Auto"
+            "Auto",
+            "Tour"
           ]
         },
         "weather": {
@@ -1697,20 +1976,9 @@
             "Live"
           ]
         },
-        "city": {
+        "cityName": {
           "label": "City",
-          "hint": "City used for live weather and auto season",
-          "options": [
-            "Bengaluru",
-            "Mumbai",
-            "Delhi",
-            "Singapore",
-            "Sydney",
-            "London",
-            "New York",
-            "San Francisco",
-            "Tokyo"
-          ]
+          "hint": "Live weather, sunrise/sunset and auto season follow this city; only its coordinates are sent to Open-Meteo"
         },
         "sigma": {
           "label": "Clearing size",

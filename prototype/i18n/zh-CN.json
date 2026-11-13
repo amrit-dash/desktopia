@@ -117,7 +117,10 @@
     "purchaseTheme": "“{name}”是壁纸版主题。",
     "purchaseMessage": "体验版可永久使用沙滩和草地。壁纸版可解锁更多主题，并在同一个 Desktopia 中使用。",
     "purchaseLater": "继续体验",
-    "purchaseWebsite": "前往官网"
+    "purchaseWebsite": "前往官网",
+    "citySearch": "搜索城市…",
+    "cityNone": "没有找到这个城市",
+    "cityOffline": "无法连接城市搜索，请检查网络"
   },
   "host": {
     "trayAutostartMac": "登录时打开",
@@ -126,6 +129,15 @@
     "traySpacesAll": "在所有桌面显示",
     "traySpacesHere": "只在这个桌面显示",
     "trayPauseCovered": "被盖住时暂停（省电）",
+    "trayUpdate": "检查更新…",
+    "trayUpdateAvailable": "更新 Desktopia（{n} 个新改动）…",
+    "updateNone": "Desktopia 已是最新。",
+    "updateFound": "仓库里有 {n} 个新改动。现在更新吗？Desktopia 会拉取、重新构建（约一分钟）并重启。",
+    "updateNow": "现在更新",
+    "updateLater": "以后",
+    "updateDirty": "源码文件夹里有未提交的改动。先提交或暂存，再更新。",
+    "updateFailed": "更新没有完成。详情：{path}",
+    "updateCheckFailed": "无法检查更新：{msg}",
     "trayPermission": "允许读取图标位置…",
     "welcomeBodyMac": "点击屏幕顶部菜单栏里的 Desktopia 图标{hotkey}打开菜单。",
     "welcomeHotkeyMac": "，或按 ⌃⌥H，",

@@ -179,6 +179,7 @@ final class IconReader {
             var next: [AXUIElement] = []
             for e in level {
                 for c in children(e) {
+                    if IconReader.menuRoles.contains(role(c)) { continue }        // 菜单栏不是桌面（访达有窗口时曾误把菜单项当成图标）
                     if role(c) == kAXScrollAreaRole {
                         let desc = (attr(c, kAXDescriptionAttribute) as? String ?? "").lowercased()
                         if desc == "desktop" { named.append(c) }
@@ -190,27 +191,55 @@ final class IconReader {
             if !named.isEmpty { return named }
             level = next
         }
-        return sized
+        // 没找到名为 desktop 的区域：只接受和屏幕一样大的滚动区域，而且得真有子元素；否则交给 AppleScript
+        return sized.filter { !children($0).isEmpty }
     }
 
     private static let containerRoles: Set<String> = [kAXGroupRole, kAXListRole, kAXScrollAreaRole, "AXLayoutArea", "AXOutline"]
+    private static let menuRoles: Set<String> = [kAXMenuBarRole, kAXMenuBarItemRole, kAXMenuRole, kAXMenuItemRole, kAXWindowRole]
 
     private func readAX() -> [CGRect]? {
         if desktopAreas.isEmpty || desktopAreas.contains(where: { attr($0, kAXRoleAttribute) == nil }) { desktopAreas = findDesktopAreas() }   // 访达重启后元素失效
         guard !desktopAreas.isEmpty else { return nil }
         var out: [CGRect] = []
+        var seen: [String: CGRect] = [:]
         var level = desktopAreas.flatMap { children($0) }
         for _ in 0..<3 {
             var next: [AXUIElement] = []
             for e in level {
                 let r = role(e)
+                if IconReader.menuRoles.contains(r) { continue }
                 if IconReader.containerRoles.contains(r) { next.append(contentsOf: children(e)); continue }
                 // 访达给的是"图标 + 文件名"的整体范围（实测与 AppleScript 中心点 + 显示选项推算的结果一致）
                 guard let f = frame(e), f.width > 8, f.height > 8, f.width < 1000, f.height < 1000, out.count < 2000 else { continue }
                 out.append(f)
+                let name = (attr(e, kAXTitleAttribute) as? String) ?? (attr(e, kAXFilenameAttribute) as? String) ?? ""
+                if !name.isEmpty { seen[name] = f }
             }
             level = next
             if level.isEmpty { break }
+        }
+        return keepCovered(out, seen: seen)
+    }
+
+    /// 访达的辅助功能只列出"看得见"的桌面图标：被访达窗口盖住的图标会从列表里消失（实测）。
+    /// 按文件名记住每个图标上次的位置；某个图标不见了、而它上次的位置正被访达窗口盖着，就沿用上次的位置。
+    /// 真正删掉 / 挪走的图标（位置上没有访达窗口）照常更新。
+    private var axKnown: [String: CGRect] = [:]
+    private func keepCovered(_ rects: [CGRect], seen: [String: CGRect]) -> [CGRect] {
+        let finderWindows: [CGRect] = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap { w in
+            guard (w[kCGWindowOwnerPID as String] as? Int32) == finderPid, (w[kCGWindowLayer as String] as? Int) == 0,
+                  let b = w[kCGWindowBounds as String] as? [String: Any] else { return nil }
+            return CGRect(dictionaryRepresentation: b as CFDictionary)
+        }
+        var out = rects
+        var known = seen
+        for (name, r) in axKnown where seen[name] == nil {
+            if finderWindows.contains(where: { $0.intersects(r) }) { out.append(r); known[name] = r }   // 被盖住：保留
+        }
+        axKnown = known
+        if FileManager.default.fileExists(atPath: Paths.dataDir.appendingPathComponent("debug-icons").path) {
+            Log.write("调试 图标名：看到 \(seen.keys.sorted())；沿用 \(Set(known.keys).subtracting(seen.keys).sorted())；矩形 \(rects.count)→\(out.count)")
         }
         return out
     }
