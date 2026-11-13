@@ -72,6 +72,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watch = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
         pollTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.pollIcons() }
         pollTimer?.tolerance = 0.05
+        // 光标位置给会跟着鼠标互动的主题（约 30 次/秒，和页面帧率一致；只读坐标，不需要任何权限）
+        let cursorTimer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            guard let self, !self.exiting, self.systemSuspended == nil, let top = NSScreen.screens.first?.frame.maxY else { return }
+            let m = NSEvent.mouseLocation
+            let g = CGPoint(x: m.x, y: top - m.y)
+            self.surfaces.values.forEach { $0.postCursor(g) }
+        }
+        cursorTimer.tolerance = 0.01
+        RunLoop.main.add(cursorTimer, forMode: .common)
         // 每 30 秒把系统壁纸（锁屏、调度中心缩略图用的就是它）悄悄更新成当前画面：平时它在实时画面后面看不见，
         // 锁屏时显示的图和锁屏前一刻的桌面最多差 30 秒的云的移动
         Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in

@@ -142,6 +142,22 @@ final class WallpaperController: NSObject, WKScriptMessageHandler, WKNavigationD
 
     func post(_ json: String) { WebBridge.post(web, json) }
 
+    /// 鼠标位置（全局左上角原点的点坐标；nil = 不在这块屏幕上）→ 页面物理像素，只在变了时发 {t:"cursor"}；
+    /// 离开这块屏幕时发一次远在画面外的坐标，主题就知道光标走了
+    private var lastCursor: (Int, Int)? = nil
+    func postCursor(_ global: CGPoint?) {
+        guard ready, !isPaused else { return }
+        let px: (Int, Int)
+        if let g = global, screen.topLeft.contains(g) {
+            px = (Int(((g.x - screen.topLeft.minX) * screen.scale).rounded()), Int(((g.y - screen.topLeft.minY) * screen.scale).rounded()))
+        } else {
+            px = (-10000, -10000)
+        }
+        if let l = lastCursor, l == px { return }
+        lastCursor = px
+        post("{\"t\":\"cursor\",\"x\":\(px.0),\"y\":\(px.1)}")
+    }
+
     /// 解锁时：在画面上盖一张当前的系统壁纸（锁屏刚才显示的就是它），淡出到实时画面。
     /// 只在系统壁纸是我们自己同步的快照时才做（别的图盖上去反而突兀）。
     func crossfadeFromSystemWallpaper() {
