@@ -24,7 +24,8 @@ final class Updater {
 
     /// 用登录 shell 跑命令（拿到 Homebrew 等 PATH，git 的 gh 凭据助手也能用）
     @discardableResult
-    private func shell(_ cmd: String, log: Bool = false) -> (status: Int32, out: String) {
+    /// timeout：超时就结束子进程（例如网络或系统权限提示卡住时，不让检查一直挂着）
+    private func shell(_ cmd: String, log: Bool = false, timeout: TimeInterval = 90) -> (status: Int32, out: String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         p.arguments = ["-lc", cmd]
@@ -32,8 +33,11 @@ final class Updater {
         p.standardOutput = pipe
         p.standardError = pipe
         do { try p.run() } catch { return (-1, "\(error)") }
+        let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
+        killer.cancel()
         let out = String(data: data, encoding: .utf8) ?? ""
         if log, let h = try? FileHandle(forWritingTo: Updater.logURL) { h.seekToEndOfFile(); h.write(Data(("$ " + cmd + "\n" + out + "\n").utf8)); try? h.close() }
         return (p.terminationStatus, out)
@@ -45,7 +49,7 @@ final class Updater {
         guard let repo, let built = builtCommit else { return done(Status(behind: 0, error: "no source folder")) }
         queue.async { [weak self] in
             guard let self else { return }
-            let fetch = self.shell("git -C \(self.q(repo)) fetch --quiet 2>&1")
+            let fetch = self.shell("git -C \(self.q(repo)) fetch --quiet 2>&1", timeout: 60)
             let count = self.shell("git -C \(self.q(repo)) rev-list --count \(built)..@{u} 2>&1")
             let n = Int(count.out.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
             let err = fetch.status != 0 ? fetch.out.trimmingCharacters(in: .whitespacesAndNewlines) : (count.status != 0 ? count.out : nil)
@@ -70,7 +74,7 @@ final class Updater {
                 return fail(I18n.t("updateDirty"))
             }
             guard self.shell("git -C \(self.q(repo)) pull --ff-only 2>&1", log: true).status == 0 else { return fail(I18n.t("updateFailed", ["path": Updater.logURL.path])) }
-            guard self.shell("\(self.q(repo + "/host-mac/build.sh")) 2>&1", log: true).status == 0 else { return fail(I18n.t("updateFailed", ["path": Updater.logURL.path])) }
+            guard self.shell("\(self.q(repo + "/host-mac/build.sh")) 2>&1", log: true, timeout: 900).status == 0 else { return fail(I18n.t("updateFailed", ["path": Updater.logURL.path])) }
             // 等当前进程退出后再替换并打开新版本（运行中的 .app 不能直接覆盖）
             let built = repo + "/host-mac/build/Desktopia.app"
             let pid = ProcessInfo.processInfo.processIdentifier
