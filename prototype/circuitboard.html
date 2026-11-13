@@ -592,33 +592,38 @@ vec3 live(vec2 p, vec4 b0) {
     };
     // 主方案：按列成组（像一颗颗竖排的 SOIC），按布局哈希把一部分列拆开、把并排的单颗配成横向封装——有大有小但不乱
     const colGroups = () => {
+      // 确定的分组规则（不再靠随机数，避免全部变成单颗）：
+      //  同一列里上下相邻（间距 < 图标高 + 40px，宽容不同的图标尺寸）的连成一串：3 个 = 一颗竖长芯片，4 = 2+2，5 = 3+2，6 = 3+3
+      //  相邻两列各有一串 2 个、行对齐 → 合成一颗 2×2 的方形大芯片；同一行相邻的两颗单颗 → 一颗横向芯片
+      const near = (a, b, horiz) => horiz ? (b.x0 - a.x1 < Math.min(a.w, b.w) + 40) : (b.y0 - a.y1 < Math.min(a.h, b.h) + 40);
       const idx = items.map((_, i) => i).sort((a, b) => items[a].cx - items[b].cx);
       const cols = [];
-      for (const i of idx) { const c = cols[cols.length - 1]; if (c && Math.abs(items[i].cx - c.cx) < 0.5 * items[i].w) c.m.push(i); else cols.push({ cx: items[i].cx, m: [i] }); }
-      const groups = [];
+      for (const i of idx) { const c = cols[cols.length - 1]; if (c && Math.abs(items[i].cx - c.cx) < 0.5 * Math.max(items[i].w, 40)) c.m.push(i); else cols.push({ cx: items[i].cx, m: [i] }); }
+      const chunks = n => n <= 3 ? [n] : n === 4 ? [2, 2] : [3].concat(chunks(n - 3));
+      let groups = [];
       for (const c of cols) {
         c.m.sort((a, b) => items[a].cy - items[b].cy);
         const runs = [[c.m[0]]];
         for (let k = 1; k < c.m.length; k++) {
-          const a = items[c.m[k - 1]], b = items[c.m[k]];
-          if (b.y0 - a.y1 < 0.6 * b.h) runs[runs.length - 1].push(c.m[k]); else runs.push([c.m[k]]);
+          if (near(items[c.m[k - 1]], items[c.m[k]], false)) runs[runs.length - 1].push(c.m[k]); else runs.push([c.m[k]]);
         }
-        for (let r of runs) {
-          while (r.length > 3) { groups.push(r.slice(0, 3)); r = r.slice(3); }
-          const kk = key(items[r[0]]), u = hs(kk[0], kk[1], 9, 9, 7);
-          if (r.length === 3) { if (u < 0.5) groups.push(r); else if (u < 0.78) { groups.push(r.slice(0, 2)); groups.push([r[2]]); } else { groups.push([r[0]]); groups.push(r.slice(1)); } }
-          else if (r.length === 2) { if (u < 0.6) groups.push(r); else { groups.push([r[0]]); groups.push([r[1]]); } }
-          else groups.push(r);
-        }
+        for (const r of runs) { let o = 0; for (const n of chunks(r.length)) { groups.push(r.slice(o, o + n)); o += n; } }
       }
-      // 同一行、相邻两列的单颗：约一半配成一个横向封装
-      const used = new Set();
+      const box = g => ({ x0: Math.min(...g.map(i => items[i].x0)), x1: Math.max(...g.map(i => items[i].x1)), y0: Math.min(...g.map(i => items[i].y0)), y1: Math.max(...g.map(i => items[i].y1)) });
+      // 两串各 2 个、上下对齐、左右相邻 → 2×2
       for (let a = 0; a < groups.length; a++) for (let b = 0; b < groups.length; b++) {
-        if (a === b || groups[a].length !== 1 || groups[b].length !== 1 || used.has(a) || used.has(b)) continue;
+        if (a === b || groups[a].length !== 2 || groups[b].length !== 2) continue;
+        const A = box(groups[a]), B = box(groups[b]);
+        if (B.x0 <= A.x0 || Math.abs(A.y0 - B.y0) > 12 || Math.abs(A.y1 - B.y1) > 12 || B.x0 - A.x1 > 60) continue;
+        groups[a] = groups[a].concat(groups[b]); groups[b] = [];
+      }
+      groups = groups.filter(g => g.length);
+      // 同一行相邻的单颗两两配对
+      for (let a = 0; a < groups.length; a++) for (let b = 0; b < groups.length; b++) {
+        if (a === b || groups[a].length !== 1 || groups[b].length !== 1) continue;
         const A = items[groups[a][0]], B = items[groups[b][0]];
-        if (B.cx <= A.cx || Math.abs(A.cy - B.cy) > 0.3 * A.h || B.x0 - A.x1 > 0.8 * A.w) continue;
-        const ka = key(A), kb = key(B);
-        if (hs(ka[0], ka[1], kb[0], kb[1], 11) < 0.5) { groups[a] = groups[a].concat(groups[b]); groups[b] = []; used.add(a); used.add(b); }
+        if (B.cx <= A.cx || Math.abs(A.cy - B.cy) > 0.3 * A.h || !near(A, B, true)) continue;
+        groups[a] = groups[a].concat(groups[b]); groups[b] = [];
       }
       return groups.filter(g => g.length);
     };
@@ -642,11 +647,24 @@ vec3 live(vec2 p, vec4 b0) {
     }
     const list = res ? res.list.slice() : [];
     let gid = res ? res.gid : 0;
-    for (const w of widgets) {
-      const hw = Math.max(24, Math.round(w.w / 2 + PADW)), hh = Math.max(24, Math.round(w.h / 2 + PADW));
-      list.push([w.x + w.w / 2, w.y + w.h / 2, hw + (Math.min(gid, 47) + 0.5) / 64, hh + (6 + 8 + 0.5) / 16]);
-      gid++;
+    // 小组件：彼此挨着（间距 < 48px）的并成一个大屏蔽罩（几个框共用一个 gid，画出来是一个整体）
+    const wg = widgets.map((_, i) => i), wf = i => { while (wg[i] !== i) i = wg[i] = wg[wg[i]]; return i; };
+    for (let i = 0; i < widgets.length; i++) for (let j = i + 1; j < widgets.length; j++) {
+      const A = widgets[i], B = widgets[j];
+      const gx = Math.max(A.x, B.x) - Math.min(A.x + A.w, B.x + B.w), gy = Math.max(A.y, B.y) - Math.min(A.y + A.h, B.y + B.h);
+      if (gx < 48 && gy < 48) wg[wf(i)] = wf(j);
     }
+    const wgid = {};
+    widgets.forEach((w, i) => {
+      const r = wf(i), first = !(r in wgid);
+      if (first) wgid[r] = gid++;
+      const g = wgid[r];
+      const hw = Math.max(24, Math.round(w.w / 2 + PADW)), hh = Math.max(24, Math.round(w.h / 2 + PADW));
+      // 同组的框往彼此方向多伸一点，确保连成一片
+      let ex = 0;
+      widgets.forEach((v, j) => { if (j !== i && wf(j) === r && Math.abs(v.y - w.y) < 40) ex = Math.max(ex, Math.ceil((Math.abs(v.x - w.x) - (v.w + w.w) / 2) / 2) + 4); });
+      list.push([w.x + w.w / 2, w.y + w.h / 2, hw + ex + (Math.min(g, 47) + 0.5) / 64, hh + (6 + (first ? 8 : 0) + 0.5) / 16]);
+    });
     // 不同封装之间留一条通道（图标网格很密，外扩后的框会挤在一起看起来像一整块）：相对的两边各退一半
     const C = 22, unpack = o => { const hw = Math.floor(o[2]), hh = Math.floor(Math.abs(o[3])); return { hw, hh, fx: o[2] - hw, fy: Math.abs(o[3]) - hh, g: Math.floor((o[2] - hw) * 64) }; };
     for (let it = 0; it < 4; it++) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
