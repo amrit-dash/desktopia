@@ -8,6 +8,8 @@
 #   DESKLAND_SIGN_IDENTITY="Developer ID Application: …"  用开发者证书签名（加固运行时 + 时间戳），否则本地 ad-hoc 签名
 #   DESKLAND_NOTARY_PROFILE=<notarytool 钥匙串配置名>     配合 --dmg：提交公证、等待结果、装订票据、用 spctl 验证
 set -euo pipefail
+# 从 App 里运行时环境变量很少（没有 LANG），中文紧挨着 $变量 会被当成变量名的一部分：固定用 UTF-8
+export LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
 cd "$(dirname "$0")"
 ROOT="$(cd .. && pwd)"
 DEV=0; UNIVERSAL=0; DMG=0
@@ -96,4 +98,4 @@ if [[ $DMG == 1 ]]; then
   echo "安装包：host-mac/$OUT"
 fi
 
-echo "构建完成：host-mac/$APP（版本 $VERSION）"
+echo "构建完成：host-mac/${APP}（版本 ${VERSION}）"
