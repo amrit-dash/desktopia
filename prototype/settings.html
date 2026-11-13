@@ -699,7 +699,8 @@ function showTheme() {
   renderControls();
   updateFoot();
   layoutPreview();
-  frame.src = themeById(state.theme).page + '?preview=1';
+  const safe = state.screen && Array.isArray(state.screen.safe) && state.screen.safe.length === 4 ? '&safe=' + state.screen.safe.join(',') : '';
+  frame.src = themeById(state.theme).page + '?preview=1' + safe;   // 菜单栏 / 程序坞（macOS）占用的边和桌面一致
 }
 
 /* ---------- 分享：宿主让壁纸页面画一张图 / 录一段动画（示例图标、名字是色块），保存、复制到剪贴板，再把预览发回来 ---------- */

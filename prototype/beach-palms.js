@@ -87,7 +87,7 @@ function makeMaldivesPalmAtlas() {
 }
 
 function beachPalmClear(x, y, radius) {
-  return icons.every(icon => {
+  return icons.concat(typeof widgets === 'undefined' ? [] : widgets).every(icon => {   // 桌面小组件（macOS）也不能被椰子树挡住
     const dx = Math.max(icon.x - 7 - x, 0, x - icon.x - icon.w - 7);
     const dy = Math.max(icon.y - 7 - y, 0, y - icon.y - icon.h - 7);
     return Math.hypot(dx, dy) > radius;
