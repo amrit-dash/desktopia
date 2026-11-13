@@ -171,7 +171,7 @@ const SHOW_DIAGNOSTICS = !(WALL || PREVIEW); // 托管模式隐藏面板，不�
 const P = {
   sigma: 85, warp: 34, shallow: 260, shoal: 110,
   speed: 22, runup: 120, wave: 1.6, spacing: 70, waves: 1, grain: 1, quality: 2,   // quality 2：按屏幕的实际像素画（150% 缩放时不再放大发糊）
-  kayaks: 2, birds: 3, palms: 4, night: 0, debug: false, snap: true, cap30: true,
+  kayaks: 2, birds: 3, palms: 4, night: 0, widgetLand: 1, debug: false, snap: true, cap30: true,
 };
 const DEFAULTS = Object.assign({}, P);
 const SLIDERS = [
@@ -314,7 +314,8 @@ function computeField(rects) {
   const sig = P.sigma, is1 = 1 / (sig * sig);
   const wa = P.warp * 2.2, wmax = wa * 0.5;
   for (const r of rects) {
-    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const sk = r.sk ?? 1, isr = is1 / (sk * sk);           // sk：这一块的铺开倍数（小组件用 widgetLand）
+    const R = 5.5 * sig * sk + Math.max(r.hw, r.hh) * 0.5 + wmax;
     const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
     const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
     const chw = r.hw * 0.5, chh = r.hh * 0.5;
@@ -323,7 +324,7 @@ function computeField(rects) {
       const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
       let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
       if (dx < 0) dx = 0; if (dy < 0) dy = 0;
-      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * isr);
     }
   }
   // 下限 = 计算范围边缘处的贡献值：范围内外算出的"离岸距离"一致，深海不会出现方框状的接缝
@@ -763,7 +764,9 @@ function uploadField(i, Fd) {
   gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, Gw, Gh, gl.RED, gl.HALF_FLOAT, d);
 }
 
-const iconRects = () => icons.concat(widgets).map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }));
+// 小组件周围的陆地单独调（widgetLand：0 不给小组件陆地，1 和图标一样，2 加倍）
+const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2 }))
+  .concat(P.widgetLand > 0 ? widgets.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w / 2 - 4, hh: ic.h / 2 - 2, sk: P.widgetLand })) : []);
 function commit(fromEmpty = false) {
   const nf = computeField(iconRects());
   const target = 1 - toI;
@@ -1083,10 +1086,14 @@ function nightMix(dt) {
   nightCur = nightCur < 0 ? t : nightCur + (t - nightCur) * Math.min(1, dt * 1.2);
   return nightCur;
 }
+let nextT30 = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
-  if (P.cap30 && now - lastT < 31) return;
+  if (paused) { lastT = 0; nextT30 = 0; return; }
+  if (P.cap30) {                                    // 30fps 稳定节拍：固定 33.3ms 网格，4ms 提前量，不随 rAF 抖动
+    if (nextT30 && now + 4 < nextT30) return;
+    nextT30 = nextT30 && now - nextT30 < 60 ? nextT30 + 1000 / 30 : now + 1000 / 30;
+  }
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
   if (lastT) fpsEMA = fpsEMA ? fpsEMA * 0.9 + (1 / dt) * 0.1 : 1 / dt;
   lastT = now;
@@ -1266,9 +1273,10 @@ function applySettings(v) {
   // 只接受面板上有的参数：已经去掉的选项（颗粒感、渲染精度）即使旧的设置文件里还存着也不生效
   let field = false, kay = false, bird = false;
   for (const k in v) {
-    if ((!SLIDERS.some(s => s.key === k) && k !== 'night') || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if ((!SLIDERS.some(s => s.key === k) && k !== 'night' && k !== 'widgetLand') || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if (k === 'widgetLand' && !(v[k] >= 0 && v[k] <= 2)) continue;
     P[k] = k === 'palms' ? Math.max(0, Math.min(10, Math.round(Number.isFinite(v[k]) ? v[k] : DEFAULTS.palms))) : v[k];
-    if (k === 'sigma' || k === 'warp') field = true;
+    if (k === 'sigma' || k === 'warp' || k === 'widgetLand') field = true;
     else if (k === 'kayaks') kay = true;
     else if (k === 'birds') bird = true;
   }

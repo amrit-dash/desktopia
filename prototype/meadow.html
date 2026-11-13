@@ -167,10 +167,10 @@ const SHOW_DIAGNOSTICS = !(WALL || PREVIEW); // 托管模式隐藏面板，不�
 const P = {
   sigma: 72, warp: 40, edge: 10, cover: 0.3, flow: 1, grain: 1, quality: 2,   // quality 2：按屏幕的实际像素画（150% 缩放时不再放大发糊）
   debug: false, snap: true, cap30: true,
-  showBoy: 1, showCat: 1, adaptive: 1, night: 0, lantern: 1, fireflies: 0.5,
+  showBoy: 1, showCat: 1, adaptive: 1, night: 0, lantern: 1, fireflies: 0.5, widgetLand: 1,
 };
 const DEFAULTS = Object.assign({}, P);
-const DISPLAY_KEYS = ['showBoy', 'showCat', 'adaptive', 'night', 'lantern', 'fireflies'];
+const DISPLAY_KEYS = ['showBoy', 'showCat', 'adaptive', 'night', 'lantern', 'fireflies', 'widgetLand'];
 const SLIDERS = [
   { key: 'sigma',  label: '云团大小', min: 40,  max: 200, step: 1,    fmt: v => v + ' px', act: 'field' },
   { key: 'cover',  label: '草地上的云', min: 0,   max: 1,   step: 0.01, fmt: v => Math.round(v * 100) + '%' },
@@ -307,16 +307,16 @@ function computeField(rects) {
   const sig = P.sigma, is1 = 1 / (sig * sig);
   const wa = P.warp * 2.2, wmax = wa * 0.5;
   for (const r of rects) {
-    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const R = 5.5 * sig * (r.sk ?? 1) + Math.max(r.hw, r.hh) * 0.5 + wmax;
     const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
     const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
-    const chw = r.hw * 0.5, chh = r.hh * 0.5, k = r.k ?? 1;
+    const chw = r.hw * 0.5, chh = r.hh * 0.5, k = r.k ?? 1, sk = r.sk ?? 1, isr = is1 / (sk * sk);
     for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
       const i = gy * Gw + gx;
       const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
       let dx = Math.abs(qx - r.cx) - chw, dy = Math.abs(qy - r.cy) - chh;
       if (dx < 0) dx = 0; if (dy < 0) dy = 0;
-      f1[i] += k * Math.exp(-(dx * dx + dy * dy) * is1);
+      f1[i] += k * Math.exp(-(dx * dx + dy * dy) * isr);
     }
   }
   // 下限 = 计算范围边缘处的贡献值：范围内外算出的"离岸距离"一致，深海不会出现方框状的接缝
@@ -665,7 +665,8 @@ function checkWidgetLayouts() {                              // 某组换了摆�
   widgetSig = sig;
   if (!first && FB) commit(false, 9000);
 }
-const iconRects = () => icons.concat(widgetGroups().flatMap(widgetRim)).map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: Math.max(2, ic.w / 2 - 4), hh: Math.max(2, ic.h / 2 - 2), k: ic.k }));
+// 小组件周围的云单独调（widgetLand：0 没有，1 正常，2 加倍）：云团大小和铺开范围一起缩放
+const iconRects = () => icons.concat(P.widgetLand > 0 ? widgetGroups().flatMap(widgetRim).map(r => Object.assign(r, { sk: P.widgetLand })) : []).map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: Math.max(2, ic.w / 2 - 4), hh: Math.max(2, ic.h / 2 - 2), k: ic.k, sk: ic.sk }));
 function commit(fromEmpty = false, slowMs = 0) {
   const nf = computeField(P.adaptive ? iconRects() : []);
   const target = 1 - toI;
@@ -762,7 +763,7 @@ function makeSkyCloud(x) {
 const widgetPuffs = new Map();
 function syncWidgetPuffs() {
   const keep = new Set();
-  for (const ic of widgetGroups()) {
+  for (const ic of (P.widgetLand > 0 ? widgetGroups() : [])) {
     const key = Math.round(ic.x / 40) + ',' + Math.round(ic.y / 40) + ',' + Math.round(ic.w / 40) + ',' + Math.round(ic.h / 40);
     keep.add(key);
     let c = widgetPuffs.get(key);
@@ -1086,10 +1087,14 @@ function nightMix(dt) {
   nightCur = nightCur < 0 ? t : nightCur + (t - nightCur) * Math.min(1, dt * 1.2);
   return nightCur;
 }
+let nextT30 = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
-  if (P.cap30 && now - lastT < 31) return;
+  if (paused) { lastT = 0; nextT30 = 0; return; }
+  if (P.cap30) {                                    // 30fps 稳定节拍：固定 33.3ms 网格，4ms 提前量，不随 rAF 抖动
+    if (nextT30 && now + 4 < nextT30) return;
+    nextT30 = nextT30 && now - nextT30 < 60 ? nextT30 + 1000 / 30 : now + 1000 / 30;
+  }
   // 调试：桌面版里一帧间隔超过 150ms（卡顿）就记到宿主日志，方便和其他事情的时间对上
   if (WALL && lastT && now - lastT > 150 && window.chrome && window.chrome.webview) window.chrome.webview.postMessage('__log|卡顿 ' + Math.round(now - lastT) + 'ms');
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
@@ -1285,10 +1290,11 @@ function applySettings(v) {
   for (const k in v) {
     if ((!SLIDERS.some(s => s.key === k) && !DISPLAY_KEYS.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     // 开关只收 0 / 1；夜晚 0 关 / 1 开 / 2 自动；萤火虫是 0~1 的比例
-    if (k === 'night' ? ![0, 1, 2].includes(v[k]) : k === 'fireflies' ? !(v[k] >= 0 && v[k] <= 1) : DISPLAY_KEYS.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
+    if (k === 'night' ? ![0, 1, 2].includes(v[k]) : k === 'fireflies' ? !(v[k] >= 0 && v[k] <= 1) : k === 'widgetLand' ? !(v[k] >= 0 && v[k] <= 2) : DISPLAY_KEYS.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
     P[k] = v[k];
     if (k === 'adaptive') adaptiveChanged = true;
-    if (k === 'sigma') field = true;
+    if (k === 'sigma' || k === 'widgetLand') field = true;
+    if (k === 'widgetLand') syncWidgetPuffs();
   }
   if (adaptiveChanged && FB) commit();
   else if (field && FB) refresh();
