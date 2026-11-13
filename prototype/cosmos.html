@@ -13,7 +13,9 @@
 <script>
 window.SCAPE = {
   bg: '#05070f',
-  defaults: { sigma: 58, warp: 50, nebula: 0.7, planet: 1, traffic: 1 },
+  cursor: true,
+  cursorFx: { push: ['引力透镜', 'Gravity lens', '光标附近的星空被轻轻折射', 'Stars and nebula bend gently around the cursor'], life: ['彗星与飞船转向', 'Comets and craft steer', '彗星和卫星缓缓弯向光标', 'Comets and satellites curve toward the cursor'] },
+  defaults: { sigma: 58, warp: 50, nebula: 0.7, planet: 1, traffic: 1, cursor: 1 },
   uni: ['nebula', 'planet', '_px', '_py', '_pr'],
   glsl: `
 #define NEB uP[0]
@@ -201,11 +203,12 @@ vec4 scene(vec2 p) {
 vec3 starLayer(vec2 p, float cell, float thr, float rmax, float tw, float k) {
   vec2 g = floor(p / cell);
   float h = hash2(g + k);
-  if (h < thr) return vec3(0.0);
+  float fv = ss(thr, thr + 0.02, h);                                               // 阈值随昼夜变化时星星渐显，不突然冒出
+  if (fv <= 0.0) return vec3(0.0);
   vec2 sp = (g + 0.25 + 0.5 * vec2(hash2(g + k + 1.0), hash2(g + k + 2.0))) * cell;
   float br = pow(hash2(g + k + 3.0), 2.2);
-  float v = ss(rmax * (0.4 + 0.6 * br), 0.0, length(p - sp)) * (0.25 + 0.75 * br);
-  float twk = 1.0 - tw * (0.5 + 0.5 * sin(uTime * (1.2 + 3.0 * hash2(g + k + 4.0)) + h * 60.0));
+  float v = ss(rmax * (0.4 + 0.6 * br), 0.0, length(p - sp)) * (0.25 + 0.75 * br) * fv;
+  float twk = 1.0 - tw * (0.5 + 0.5 * sin(uTime * (0.5 + 1.5 * hash2(g + k + 4.0)) + h * 60.0));
   float tc = hash2(g + k + 5.0);                                                  // 色温：蓝白 -> 白 -> 黄 -> 橙
   vec3 tint = tc < 0.3 ? mix(vec3(0.62, 0.76, 1.0), vec3(1.0), tc / 0.3) : tc < 0.75 ? mix(vec3(1.0), vec3(1.0, 0.9, 0.68), (tc - 0.3) / 0.45) : mix(vec3(1.0, 0.9, 0.68), vec3(1.0, 0.66, 0.46), (tc - 0.75) / 0.25);
   return mix(vec3(1.0), tint, 0.8) * v * twk;
@@ -213,12 +216,13 @@ vec3 starLayer(vec2 p, float cell, float thr, float rmax, float tw, float k) {
 vec3 flare(vec2 p, float cell, float thr, float len, float k, float amp) {
   vec2 g = floor(p / cell);
   float h = hash2(g + k);
-  if (h < thr) return vec3(0.0);
+  float fv = ss(thr, thr + 0.03, h);
+  if (fv <= 0.0) return vec3(0.0);
   vec2 sp = (g + 0.2 + 0.6 * vec2(hash2(g + k + 1.0), hash2(g + k + 2.0))) * cell;
   vec2 d = abs(p - sp);
-  float ph = 0.55 + 0.45 * sin(uTime * (0.7 + hash2(g + k + 3.0)) + h * 50.0);
+  float ph = 0.55 + 0.45 * sin(uTime * (0.35 + 0.5 * hash2(g + k + 3.0)) + h * 50.0);
   float v = exp(-dot(d, d) / 2.5) + 0.12 * exp(-dot(d, d) / 16.0) + 0.7 * exp(-d.x * len) * exp(-d.y * d.y * 1.5) + 0.7 * exp(-d.y * len) * exp(-d.x * d.x * 1.5);
-  return mix(vec3(1.0), mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.65), hash2(g + k + 4.0)), 0.5) * v * amp * ph;
+  return mix(vec3(1.0), mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.85, 0.65), hash2(g + k + 4.0)), 0.5) * v * amp * ph * fv;
 }
 
 // ---------- 流星 ----------
@@ -269,9 +273,9 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
     vec3 Lv = normalize(vec3(rot(SUN, -zz), 0.75));          // 太阳方向（机体坐标）
     vec2 Lx = normalize(Lv.xy + 0.001);
     float fx = max(-q.x - 31.0, 0.0);
-    float fl = 0.82 + 0.12 * sin(uTime * 37.0 + ob.x) + 0.08 * sin(uTime * 23.0 + ob.y) + 0.05 * sin(uTime * 61.0);
+    float fl = 0.86 + 0.07 * sin(uTime * 8.0) + 0.05 * sin(uTime * 13.0 + 1.7) + 0.03 * sin(uTime * 19.0 + 4.0);   // 低频叠加，柔和闪动
     float plen = 20.0 * fl + 6.0;
-    float pon = step(0.01, fx);
+    float pon = ss(0.0, 2.5, fx);
     float core = exp(-q.y * q.y / (0.9 + fx * 0.12)) * ss(plen * 0.8, 0.0, fx) * pon;
     float outer = exp(-q.y * q.y / (5.0 + fx * 0.5)) * ss(plen * 1.7, 0.0, fx) * pon;
     vec2 nzp = q - vec2(-31.0, 0.0);
@@ -360,7 +364,7 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
     c = over(c, mix(vec3(0.5, 0.53, 0.6), vec3(0.92, 0.94, 0.98), dg), dd, vis * step(4.0, r.y));
     c = over(c, vec3(0.88, 0.9, 0.95), abs(dd) - 0.35, vis * step(4.0, r.y) * 0.9);
     c = over(c, vec3(0.8, 0.82, 0.88), max(abs(r.x) - 0.3, abs(r.y - 4.4) - 0.9), vis);          // 馈源支杆
-    float blink = step(0.85, fract(uTime * 0.7 + ob.y * 0.01));
+    float bf = fract(uTime * 0.7 + ob.y * 0.01), blink = ss(0.82, 0.88, bf) * ss(1.0, 0.95, bf);
     vec2 bl = r - vec2(0.0, -4.5);
     return c + vec3(1.0, 0.2, 0.2) * exp(-dot(bl, bl) / 2.0) * blink * vis;
   } else if (type < 3.5) {              // 空间站：桁架 + 大太阳能板 + 舱段，夜里舷窗亮灯
@@ -380,7 +384,7 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
     float lights = (exp(-dot(q - vec2(-6.0, 0.0), q - vec2(-6.0, 0.0)) / 1.6) + exp(-dot(q - vec2(2.0, 0.0), q - vec2(2.0, 0.0)) / 1.6)
                   + exp(-dot(q - vec2(10.5, 0.0), q - vec2(10.5, 0.0)) / 1.6) + exp(-dot(q - vec2(1.0, 6.0), q - vec2(1.0, 6.0)) / 1.6));
     c += vec3(1.0, 0.8, 0.45) * lights * 0.55 * nt * vis;
-    float blink = step(0.8, fract(uTime * 0.5));
+    float bf = fract(uTime * 0.5), blink = ss(0.78, 0.85, bf) * ss(1.0, 0.95, bf);
     c += vec3(1.0, 0.2, 0.2) * exp(-dot(q - vec2(-30.0, 0.0), q - vec2(-30.0, 0.0)) / 2.0) * blink * vis;
     return c;
   } else if (type < 4.5) {              // 宇航员：腰间系着绳子，另一头钉在小行星边上
@@ -406,7 +410,7 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
     c = over(c, vec3(0.9, 0.5, 0.2), max(abs(r.x - 1.5) - 1.0, abs(r.y) - 1.2), vis);
     c = over(c, suit, length(r - vec2(6.8, 0.0)) - 3.3, vis);
     c = over(c, mix(vec3(0.85, 0.65, 0.3), vec3(1.0, 0.9, 0.6), ss(0.0, 2.0, 2.0 - length(r - vec2(8.4, 1.0)))) * 0.9, (length(vec2((r.x - 7.8) / 1.9, r.y / 2.5)) - 1.0) * 1.9, vis);
-    float bl = step(0.6, fract(uTime * 0.8 + ob.x * 0.01));
+    float bf = fract(uTime * 0.8 + ob.x * 0.01), bl = ss(0.58, 0.68, bf) * ss(1.0, 0.92, bf);
     c += vec3(1.0, 0.3, 0.3) * exp(-dot(r - vec2(5.0, -2.8), r - vec2(5.0, -2.8)) / 1.2) * bl * (0.4 + 0.8 * nt) * vis;
     return c;
   } else if (type < 5.5) {              // 火箭烟迹的一团烟：越老越大越淡，边缘被噪声打碎
@@ -415,7 +419,7 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
     float R = rcs ? 1.3 + 2.6 * age : 2.5 + 6.0 * age;
     if (dot(q, q) > R * R * 2.8) return col;
     vec2 d = p - ob.xy;
-    vis *= ss(2.0, 16.0, field(p));
+    vis *= ss(2.0, 16.0, field(p)) * ss(0.0, 0.12, age);
     float nz = N(d + id * 37.0, 120.0).b;
     float dens = exp(-dot(d, d) / (R * R * 0.5)) * (0.35 + 1.1 * nz);
     if (rcs) return col + vec3(0.8, 0.9, 1.0) * clamp(dens, 0.0, 1.0) * pow(1.0 - age, 2.0) * 0.9 * vis;
@@ -434,7 +438,104 @@ vec3 thing(vec2 p, vec3 col, vec4 ob) {
   }
 }
 
+// ---------- 图标岩石旁的小细节：信标、冰晶/尘埃闪光、维修小无人机（稀疏，随场淡入淡出，不压图标） ----------
+vec3 restDetails(vec2 p, vec3 col, float night) {
+  float T = uTime;
+  // 1) 岩石上的信标：每格最多一个，落在小行星边缘内侧，柔和的呼吸式闪烁
+  {
+    const float G = 110.0;
+    vec2 c = floor(p / G);
+    float h = hash2(c + 301.0);
+    if (h < 0.22) {
+      vec2 o = (c + 0.3 + 0.4 * vec2(hash2(c + 302.0), hash2(c + 303.0))) * G;
+      vec2 d = p - o;
+      if (dot(d, d) < 144.0) {
+        float w = ss(-2.0, -8.0, field(o)) * ss(-34.0, -20.0, field(o)) * ss(0.35, 0.1, stat(o).a);
+        if (w > 0.01) {
+          float ph = fract(T * (0.22 + 0.1 * h) + h * 9.0);
+          float pulse = ss(0.0, 0.12, ph) * ss(0.42, 0.14, ph);
+          float r2 = dot(d, d);
+          vec3 bc = h < 0.11 ? vec3(1.0, 0.25, 0.2) : vec3(0.3, 1.0, 0.6);
+          col += bc * (exp(-r2 / 1.6) * 0.9 + exp(-r2 / 22.0) * 0.28) * pulse * w * (0.55 + 0.6 * night);
+          col = mix(col, vec3(0.1), ss(2.4, 1.4, length(d)) * 0.5 * w);        // 底座
+        }
+      }
+    }
+  }
+  // 2) 慢慢翻滚的冰晶：每过一阵换一处，淡入淡出
+  {
+    const float G = 150.0;
+    vec2 c = floor(p / G);
+    float h = hash2(c + 311.0);
+    float per = 16.0 + 8.0 * h;
+    float tt = T / per + h * 7.0, n = floor(tt), ph = tt - n;
+    if (h < 0.4) {
+      vec2 o = (c + 0.3 + 0.4 * vec2(hash2(c + vec2(n, 312.0)), hash2(c + vec2(313.0, n)))) * G;
+      o += vec2(sin(T * 0.3 + h * 20.0) * 4.0, cos(T * 0.23 + h * 11.0) * 3.0);
+      vec2 d = p - o;
+      if (dot(d, d) < 100.0) {
+        float life = ss(0.0, 0.2, ph) * ss(1.0, 0.75, ph) * ss(22.0, 40.0, field(o));
+        if (life > 0.01) {
+          vec2 q = rot(d, T * 0.25 + h * 6.0);
+          q.x /= max(0.3, abs(cos(T * 0.5 + h * 9.0)));                       // 翻面时变窄
+          float dia = abs(q.x) / 3.6 + abs(q.y) / 2.2;
+          float facet = 0.5 + 0.5 * sin(T * 0.8 + h * 30.0 + q.x * 0.6);
+          vec3 ic = mix(vec3(0.55, 0.8, 1.0), vec3(1.0), pow(facet, 6.0));
+          col = mix(col, ic * (0.65 + 0.5 * night), ss(1.0, 0.6, dia) * life * 0.85);
+          col += vec3(0.6, 0.85, 1.0) * exp(-dot(d, d) / 14.0) * 0.12 * life;
+          float gl = pow(0.5 + 0.5 * sin(T * 0.9 + h * 50.0), 8.0);          // 偶尔一闪
+          col += vec3(1.0) * (exp(-abs(d.x) * 1.2) * exp(-d.y * d.y / 3.0) + exp(-abs(d.y) * 1.2) * exp(-d.x * d.x / 3.0)) * gl * life * 0.5;
+        }
+      }
+    }
+  }
+  // 3) 悬停的维修小无人机：靠在岩石边缘外侧，慢慢晃，偶尔迸出焊接火花
+  {
+    const float G = 260.0;
+    vec2 c = floor(p / G);
+    float h = hash2(c + 321.0);
+    float per = 24.0 + 10.0 * h;
+    float tt = T / per + h * 5.0, n = floor(tt), ph = tt - n;
+    if (h < 0.38) {
+      vec2 o = (c + 0.32 + 0.36 * vec2(hash2(c + vec2(n, 322.0)), hash2(c + vec2(323.0, n)))) * G;
+      vec2 d0 = p - o;
+      if (dot(d0, d0) < 900.0) {
+        float fo = field(o);
+        float life = ss(0.0, 0.12, ph) * ss(1.0, 0.88, ph) * ss(16.0, 26.0, fo) * ss(70.0, 46.0, fo);
+        if (life > 0.01) {
+          vec2 g = vec2(field(o + vec2(6.0, 0.0)) - field(o - vec2(6.0, 0.0)), field(o + vec2(0.0, 6.0)) - field(o - vec2(0.0, 6.0)));
+          g = g / (length(g) + 0.001);                                        // 指向远离岩石的方向
+          vec2 bob = vec2(sin(T * 0.7 + h * 9.0) * 3.0, cos(T * 0.9 + h * 7.0) * 2.0);
+          vec2 d = p - o - bob;
+          float bd = length(d / vec2(5.0, 2.8)) - 1.0;
+          float dm = (length((d - vec2(0.0, -2.2)) / vec2(2.6, 1.6)) - 1.0) * 1.6;
+          vec3 dc = mix(vec3(0.5, 0.54, 0.62), vec3(0.85, 0.88, 0.95), ss(2.0, -2.0, d.y + 1.0));
+          col = mix(col, vec3(0.08), ss(1.2, 0.0, bd * 2.8 - 0.4) * 0.35 * life);   // 小投影
+          col = mix(col, dc, ss(0.15, -0.15, bd) * life);
+          col = mix(col, vec3(0.2, 0.55, 0.9), ss(0.3, -0.3, dm) * life);
+          float rot2 = abs(sin(T * 9.0 + h * 5.0));                           // 旋翼模糊
+          col += vec3(0.7, 0.8, 0.95) * ss(1.0, 0.0, abs(d.y + 3.2)) * ss(7.0, 3.5, abs(abs(d.x) - 4.5)) * 0.25 * rot2 * life;
+          float nl = ss(0.65, 0.8, fract(T * 0.6 + h * 3.0)) * ss(1.0, 0.9, fract(T * 0.6 + h * 3.0));
+          col += vec3(1.0, 0.3, 0.2) * exp(-dot(d - vec2(4.6, 0.0), d - vec2(4.6, 0.0)) / 1.4) * nl * life;
+          vec2 sp = d + g * 11.0;                                              // 焊接火花落在朝岩石的一侧
+          float spk = pow(0.5 + 0.5 * sin(T * 1.7 + h * 40.0), 6.0);
+          col += vec3(1.0, 0.8, 0.45) * (exp(-dot(sp, sp) / 2.0) * 0.8 + exp(-dot(sp, sp) / 20.0) * 0.12) * spk * life;
+        }
+      }
+    }
+  }
+  return col;
+}
+
 vec3 live(vec2 p, vec4 b) {
+  // 光标引力透镜：光标附近的星空、星云和小物体被轻轻折射（弱、随速度增强，限制位移避免影响图标）
+  float cn = curNear(p, 130.0);
+  if (cn > 0.01) {
+    vec2 cd = p - uCur.xy;
+    float spd = clamp(length(uCur.zw) / 600.0, 0.0, 1.0);
+    p -= cd / (length(cd) + 12.0) * 10.0 * cn * (0.35 + 0.65 * spd);
+    b = stat(p);
+  }
   float nt = uNight, sp = b.a;
   vec3 col = b.rgb;
   vec2 bg = vec2(0.0);
@@ -462,6 +563,14 @@ vec3 live(vec2 p, vec4 b) {
       float side = 0.55 + 0.45 * dot(q / (length(q) + 0.001), SUN);
       col += atmCol() * exp(-max(dq, 0.0) / (R * 0.11)) * ss(-1.0, 2.0, dq) * (0.5 - 0.15 * nt) * side * (0.45 + 0.55 * sp);
     }
+    if (dq < -1.0) {                                                  // 行星自转：云带纹理沿经度缓慢漂移
+      vec2 rq2 = rot(q, -0.35);
+      float nzr = clamp(1.0 - dot(q, q) / (R * R), 0.0, 1.0);
+      float lon = atan(q.x / R, sqrt(nzr));
+      float tn = N(vec2(lon * R * 1.1 - uTime * 1.6, rq2.y * 2.2), 90.0).r - 0.5;
+      float tm = ss(0.0, 0.25, nzr) * ss(0.6, 0.3, sp);                // 只作用在行星体上
+      col *= 1.0 + tn * 0.28 * tm * (1.0 - 0.3 * nt);
+    }
     float a = uTime * 0.2;
     vec2 mp = planetC() + rot(vec2(R * 2.7 * cos(a), R * 2.7 * ST * sin(a)), 0.35);
     float mr = R * 0.13;
@@ -479,6 +588,7 @@ vec3 live(vec2 p, vec4 b) {
   vec3 sh = shoot(p, 6.0, 0.0, 0.0) * (0.8 + 0.2 * nt) + shoot(p, 6.0, 0.47, 20.0) * (0.3 + 0.7 * nt);
   if (sh.r + sh.g + sh.b > 0.002) sh *= ss(2.0, 16.0, field(p));                    // 流星不画在岩石上
   col += sh;
+  col = restDetails(p, col, nt);
   for (int i = 0; i < 48; i++) { if (i >= uObjN) break; col = thing(p, col, uObj[i]); }
   return col;
 }
@@ -503,7 +613,8 @@ vec3 live(vec2 p, vec4 b) {
       const s = this.clearance(x, y, R);
       if (s > bd) { bd = s; best = [x, y]; }
     }
-    P._px = best[0]; P._py = best[1]; cacheOK = false;
+    this.pt = best;                                                  // 目标位置，step 里缓动过去，不瞬移
+    cacheOK = false;
   },
   // 把靠得近的图标并成一团（一颗小行星）；找每团的锚点（宇航员的绳子系在这）
   findClusters() {
@@ -550,6 +661,21 @@ vec3 live(vec2 p, vec4 b) {
   objects: [],
   step(dt, t) {
     this.life.step(dt, t);
+    const CU = window.SCAPE_CURSOR;
+    const KL = CU ? CU.k('life') : 0;
+    if (CU && KL > 0.05) {                         // 彗星、卫星缓缓弯向光标，速度越快越明显
+      const sf = 0.3 + 0.7 * Math.min(1, Math.hypot(CU.vx, CU.vy) / 700);
+      for (const g of this.life.agents) if ((g.sp.type === 0 || g.sp.type === 2) && g.vis > 0.3) {
+        const dx = CU.x + CU.vx * 0.05 - g.x, dy = CU.y + CU.vy * 0.05 - g.y, d = Math.hypot(dx, dy);   // 预判光标 0.05 秒
+        if (d < 340 && d > 30) g.a += Math.atan2(Math.sin(Math.atan2(dy, dx) - g.a), Math.cos(Math.atan2(dy, dx) - g.a)) * Math.min(1, dt * 1.4 * KL * CU.amt() * sf * (1 - d / 340));
+      }
+    }
+    if (this.pt && P._px) {                                             // 行星缓动到新位置
+      const dx = this.pt[0] - P._px, dy = this.pt[1] - P._py, k = Math.min(1, dt * 1.6);
+      if (Math.hypot(dx, dy) < 0.5) { P._px = this.pt[0]; P._py = this.pt[1]; this.pt = null; }
+      else { P._px += dx * k; P._py += dy * k; }
+      cacheOK = false;
+    } else if (this.pt) { P._px = this.pt[0]; P._py = this.pt[1]; this.pt = null; }
     const lo = [];
     // 火箭：平滑倾斜（由航向变化率得出）、尾烟、转向时的姿态喷口
     for (const g of this.life.agents) {

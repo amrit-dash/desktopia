@@ -13,7 +13,9 @@
 <script>
 window.SCAPE = {
   bg: '#1c0f33',
-  defaults: { sigma: 56, warp: 20, bend: 0.6, riders: 4, pulse: 0.6 },
+  cursor: true,
+  cursorFx: { push: ['引力井', 'Gravity well', '光标处网格线向它收拢', 'Grid lines gather toward the cursor like a gravity well'], life: ['摩托绕行', 'Riders avoid cursor', '光迹摩托绕开光标', 'Light-cycles route around the cursor'] },
+  defaults: { sigma: 56, warp: 20, bend: 0.6, riders: 4, pulse: 0.6, cursor: 1 },
   uni: ['bend', 'pulse', '_sx', '_sy', '_sr', '_px', '_py', '_pr'],
   glsl: `
 #define BEND uP[0]
@@ -123,7 +125,7 @@ vec4 riderAt(vec2 q, out float head) {
       float h = clamp(dot(q - sg.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
       float d = length(q - sg.xy - ba * h);
       float a = arc + h * L;
-      float fade = pow(1.0 - ss(0.0, TRAIL, a), 1.6) * (0.78 + 0.22 * sin(a * 0.33 - uTime * 13.0));
+      float fade = pow(1.0 - ss(0.0, TRAIL, a), 1.6) * (0.8 + 0.2 * sin(a * 0.33 - uTime * 6.0));
       tr = max(tr, (1.0 - ss(0.6, 1.8, d)) * fade);
       hl = max(hl, exp(-d * d / 22.0) * fade);
       arc += L;
@@ -142,7 +144,7 @@ vec3 sunCol(float t, float night) {
   return mix(dn, nn, night);
 }
 vec3 live(vec2 p, vec4 b) {
-  float night = uNight;
+  float night = uNight, T0 = uTime;
   float s = field(p);
   vec2 q = warpP(p, s);
   vec2 uv = p / uRes;
@@ -150,6 +152,8 @@ vec3 live(vec2 p, vec4 b) {
   float bandY = mod(uTime * 55.0, uRes.y + 260.0) - 130.0;
   float bv = exp(-pow((p.y - bandY) / 15.0, 2.0));
   q.x += bv * sin(p.y * 0.8 + uTime * 25.0) * 1.1;
+  float cwn = curNear(p, 130.0);
+  if (cwn > 0.01) q += (uCur.xy - p) * 0.30 * cwn * (0.4 + 0.6 * clamp(length(uCur.zw) / 600.0, 0.0, 1.0));   // 光标处的引力井：网格线向它收拢
 
   // 底色：白天是大理石纹粉蓝渐变，夜里是深紫星云
   vec4 n1 = N(p, 420.0);
@@ -199,7 +203,9 @@ vec3 live(vec2 p, vec4 b) {
   vec3 sun = SUN;
   float floorW = 0.0;
   if (sun.z > 1.0) {
-    vec2 v = p - sun.xy; float r = length(v), R = sun.z;
+    vec2 v = p - sun.xy; float R = sun.z;
+    v.x += sin(v.y * 0.22 + uTime * 1.3) * 0.012 * R * ss(-0.2 * R, 0.5 * R, v.y);   // 日轮下半部的热浪微颤
+    float r = length(v);
     float hy = sun.y + 0.5 * R;
     float t = (v.y + R) / (2.0 * R);
     float u = clamp((t - 0.42) / 0.58, 0.0, 1.0);
@@ -247,7 +253,8 @@ vec3 live(vec2 p, vec4 b) {
       float off = (hash2(vec2(kb, 2.1)) - 0.5) * 0.3 * R + sin(uTime * 0.7 + kb * 1.9) * 3.0;
       float hw = R * (0.95 - 0.35 * yn) * (0.55 + 0.45 * hb) * (0.82 + 0.18 * sin(uTime * 1.4 + kb * 2.3 + hb * 6.0));
       float bx = 1.0 - ss(hw * 0.8, hw, abs(fv.x - off));
-      float gap = step(0.25, hash2(vec2(floor((fv.x - off) / (0.26 * R)), kb + 11.0)));
+      float gx = (fv.x - off) / (0.26 * R), gf = fract(gx), gi = floor(gx);
+      float gap = ss(0.22, 0.38, mix(hash2(vec2(gi, kb + 11.0)), hash2(vec2(gi + 1.0, kb + 11.0)), gf * gf * (3.0 - 2.0 * gf)));   // 软过渡，倒影条碎裂但无硬边
       float bi = bar * bx * gap * floorW * ss(0.0, 0.03, yn);
       vec3 bc = sunCol(clamp(0.15 + 0.75 * yn, 0.0, 1.0), night);
       base = mix(base, bc, bi * 0.9) + bc * bi * 0.35 * night;
@@ -262,7 +269,7 @@ vec3 live(vec2 p, vec4 b) {
   // 网格：压弯后的坐标，三色通道略错位 = 色差
   float boost = 1.0 + BEND * 1.2 * exp(-max(s, 0.0) / 70.0);
   float ph = fract((s - uTime * 55.0) / 380.0);
-  float flare = exp(-ph * 9.0) * ss(1.0, 0.96, ph) * ss(0.0, 26.0, s) * exp(-max(s, 0.0) / 520.0);
+  float flare = exp(-ph * 9.0) * ss(0.0, 0.07, ph) * ss(1.0, 0.94, ph) * ss(0.0, 26.0, s) * exp(-max(s, 0.0) / 520.0);
   float gain = (boost + PULSE * 2.4 * flare) * ss(-2.0, 7.0, s) * (1.0 - 0.7 * floorW);
   vec3 cM = mix(vec3(0.98, 0.1, 0.55), vec3(1.0, 0.18, 0.8), night);
   vec3 cC = mix(vec3(0.0, 0.5, 0.95), vec3(0.1, 0.9, 1.0), night);
@@ -312,6 +319,37 @@ vec3 live(vec2 p, vec4 b) {
     col = mix(dRim, nRim, night);
   }
 
+  // 平台边缘缓缓升起的霓虹微粒（只在平台外，随图标场淡入淡出）
+  if (s < 70.0 && s > 0.0) {
+    vec2 c0 = floor(p / 18.0);
+    for (int j = 0; j <= 2; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      float h = hash2(c + 123.0);
+      if (h > 0.10) continue;
+      vec2 o = (c + 0.2 + 0.6 * vec2(hash2(c + 5.0), hash2(c + 6.0))) * 18.0;
+      vec2 rel = p - o;
+      if (rel.y > 6.0 || rel.y < -52.0) continue;
+      float so = field(o);
+      float ew = ss(14.0, 3.0, so) * ss(-3.0, 1.5, so);
+      if (ew < 0.01) continue;
+      float ph = fract(T0 / (4.0 + 3.0 * h) + h * 10.0);
+      vec2 pos = o + vec2(sin(T0 * 0.8 + h * 60.0) * 3.0 * ph, -ph * 34.0);
+      vec2 d = p - pos;
+      float a = ss(0.0, 0.2, ph) * ss(1.0, 0.4, ph) * ew * ss(1.0, 6.0, s);
+      vec3 nc = h < 0.05 ? vec3(1.0, 0.3, 0.8) : vec3(0.2, 0.95, 1.0);
+      col += nc * (exp(-dot(d, d) / 1.0) * 0.8 + exp(-dot(d, d) / 12.0) * 0.12) * a * mix(0.55, 1.1, night);
+    }
+  }
+  // 偶尔一次的扫描光带：从上往下掠过各个平台（只作用在平台上），一阵一阵
+  {
+    float cyc = fract(T0 / 13.0);
+    float sy = (cyc * 1.5 - 0.25) * uRes.y;
+    float by = (p.y - sy) / 16.0, by2 = (p.y - sy) / 1.6;
+    float bandS = exp(-by * by) * ss(0.0, 0.1, cyc) * ss(1.0, 0.85, cyc);
+    float onP = ss(2.0, -4.0, s);
+    col += mix(vec3(1.0, 0.6, 0.9), vec3(0.4, 0.9, 1.0), night) * bandS * onP * mix(0.10, 0.22, night);
+    col += vec3(1.0) * exp(-by2 * by2) * ss(0.0, 0.1, cyc) * ss(1.0, 0.85, cyc) * onP * 0.10;
+  }
   // 扫描线 + 暗角
   float scan = sin(p.y * 2.09);
   col *= 1.0 - mix(0.018, 0.045, night) * (scan * 0.5 + 0.5);
@@ -338,6 +376,8 @@ vec3 live(vec2 p, vec4 b) {
   },
   nodeOK(gx, gy) {
     const [x, y] = this.screenOf(gx * this.C, gy * this.C);
+    const CU = window.SCAPE_CURSOR;
+    if (CU && CU.k('life') > 0.25 && Math.hypot(x - (CU.x + CU.vx * 0.05), y - (CU.y + CU.vy * 0.05)) < 80) return false;   // 光迹摩托绕开光标
     return x > SAFE.l + 4 && x < W - SAFE.r - 4 && y > SAFE.t + 4 && y < H - SAFE.b - 4 && curS(x, y) > 16;
   },
   edgeOK(gx, gy, d) {
@@ -368,7 +408,8 @@ vec3 live(vec2 p, vec4 b) {
   },
   findSpots() {
     if (!FB) return;
-    const keep = P._sr > 1 && this.sunFits(P._sx, P._sy, P._sr);
+    const cs = this.tS || [P._sx, P._sy, P._sr];
+    const keep = cs[2] > 1 && this.sunFits(cs[0], cs[1], cs[2]);
     if (!keep) {
       let best = null, bs = -1e9;
       for (let y = SAFE.t + 30; y < H - SAFE.b; y += 28) for (let x = SAFE.l + 30; x < W - SAFE.r; x += 28) {
@@ -381,9 +422,10 @@ vec3 live(vec2 p, vec4 b) {
           }
         }
       }
-      if (best) { P._sx = best[0]; P._sy = best[1]; P._sr = best[2]; } else { P._sx = P._sy = 0; P._sr = 0; }
+      this.tS = best ? best : [0, 0, 0];
     }
-    const keepP = P._pr > 1 && this.planetFits(P._px, P._py, P._pr);
+    const cp = this.tP || [P._px, P._py, P._pr];
+    const keepP = cp[2] > 1 && this.planetFits(cp[0], cp[1], cp[2]);
     if (!keepP) {
       let best = null, bs = -1e9;
       for (let y = SAFE.t + 30; y < H * 0.7; y += 26) for (let x = SAFE.l + 30; x < W - SAFE.r; x += 26) {
@@ -395,24 +437,47 @@ vec3 live(vec2 p, vec4 b) {
           }
         }
       }
-      if (best) { P._px = best[0]; P._py = best[1]; P._pr = best[2]; } else { P._px = P._py = 0; P._pr = 0; }
+      this.tP = best ? best : [0, 0, 0];
     }
   },
   planetFits(x, y, r) {
-    if (P._sr > 1 && Math.hypot(x - P._sx, y - P._sy) < P._sr * 2.4 + r * 2) return false;
+    const sS = this.tS || [P._sx, P._sy, P._sr];
+    if (sS[2] > 1 && Math.hypot(x - sS[0], y - sS[1]) < sS[2] * 2.4 + r * 2) return false;
     const R = r * 2.1;
     for (let a = 0; a < 8; a++) if (!this.okPt(x + Math.cos(a * 0.785) * R, y + Math.sin(a * 0.785) * R * 0.7, 16)) return false;
     return this.okPt(x, y, 16);
   },
-  init() { P._sx = P._sy = P._sr = P._px = P._py = P._pr = 0; },
+  init() { P._sx = P._sy = P._sr = P._px = P._py = P._pr = 0; this.tS = this.tP = null; },
+  // 落日/行星换位：先缩小到消失，在看不见时换位置，再慢慢长出来，不瞬移
+  easeSpot(kx, ky, kr, T, dt) {
+    const cur = P[kr], same = Math.hypot(P[kx] - T[0], P[ky] - T[1]) < 2 && Math.abs(cur - T[2]) < 0.5;
+    if (same || (cur <= 1 && T[2] <= 0)) { P[kx] = T[0]; P[ky] = T[1]; P[kr] = T[2]; return null; }
+    const away = cur > 1 && Math.hypot(P[kx] - T[0], P[ky] - T[1]) > 2;
+    if (away) { P[kr] = cur - (cur + 6) * Math.min(0.5, dt * 2.2); if (P[kr] < 1) P[kr] = 0; }
+    else { if (cur <= 1) { P[kx] = T[0]; P[ky] = T[1]; } P[kr] = Math.min(T[2], Math.max(cur, 0) + (T[2] - cur + 6) * Math.min(0.5, dt * 1.6)); }
+    cacheOK = false;
+    return T;
+  },
   onField() { this.findSpots(); },
   step(dt) {
+    if (this.tS) this.tS = this.easeSpot('_sx', '_sy', '_sr', this.tS, dt);
+    if (this.tP) this.tP = this.easeSpot('_px', '_py', '_pr', this.tP, dt);
     const C = this.C, n = Math.min(8, Math.round(P.riders)), K = 5;
     while (this.riders.length < n) this.riders.push(this.newRider(this.riders.length));
     while (this.riders.length > n) this.riders.pop();
     const D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
     for (let i = 0; i < this.riders.length; i++) {
       let r = this.riders[i];
+      // 其他车手的光迹占用的网格点：避免撞上别人的尾迹
+      const occ = new Set();
+      for (const o of this.riders) if (o !== r && !o.lost) {
+        const pl = [[o.gx + D[o.dir][0] * o.u, o.gy + D[o.dir][1] * o.u]].concat(o.pts.slice(0, 5).map(q => [q[0] / C, q[1] / C]));
+        for (let k = 0; k + 1 < pl.length; k++) {
+          const a0 = pl[k], b0 = pl[k + 1], n = Math.max(1, Math.round(Math.hypot(b0[0] - a0[0], b0[1] - a0[1])));
+          for (let m = 0; m <= n; m++) occ.add(Math.round(a0[0] + (b0[0] - a0[0]) * m / n) + ',' + Math.round(a0[1] + (b0[1] - a0[1]) * m / n));
+        }
+        occ.add((o.gx + D[o.dir][0]) + ',' + (o.gy + D[o.dir][1]));
+      }
       if (r.lost) {
         // 被图标围住：淡出，淡光后换到空地再淡入
         r.vis -= 2.2 * dt;
@@ -424,7 +489,9 @@ vec3 live(vec2 p, vec4 b) {
         while (r.u >= 1) {
           r.u -= 1; r.gx += D[r.dir][0]; r.gy += D[r.dir][1];
           // 路口：偶尔拐弯；前面是图标、网格被压弯后落进平台或出屏就必须拐；拐弯时记下折点
-          const opts = [r.dir, (r.dir + 1) % 4, (r.dir + 3) % 4].filter(d => this.edgeOK(r.gx, r.gy, D[d]));
+          let opts = [r.dir, (r.dir + 1) % 4, (r.dir + 3) % 4].filter(d => this.edgeOK(r.gx, r.gy, D[d]));
+          const free = opts.filter(d => !occ.has((r.gx + D[d][0]) + ',' + (r.gy + D[d][1])));
+          if (free.length) opts = free;                                // 优先避开别人的尾迹
           if (!opts.length) { dead = true; break; }
           const nd = Math.random() < 0.28 || !opts.includes(r.dir) ? opts[Math.floor(Math.random() * opts.length)] : r.dir;
           if (nd !== r.dir) r.pts.unshift([r.gx * C, r.gy * C]);
@@ -439,8 +506,8 @@ vec3 live(vec2 p, vec4 b) {
     for (const r of this.riders) {
       let cx = (r.gx + D[r.dir][0] * r.u) * C, cy = (r.gy + D[r.dir][1] * r.u) * C;
       let rem = Math.min(this.TL, r.trav), used = 0;
-      const segs = [];
-      for (let j = 0; j < r.pts.length && segs.length < K && rem > 0.5; j++) {
+      const verts = [[cx, cy]];
+      for (let j = 0; j < r.pts.length && rem > 0.5; j++) {
         const px = r.pts[j][0], py = r.pts[j][1];
         const L = Math.hypot(px - cx, py - cy);
         if (L < 0.01) continue;
@@ -448,10 +515,28 @@ vec3 live(vec2 p, vec4 b) {
         // 地形变了：光带走过的地方如果现在是图标区，这一段和更早的点都丢掉
         const e = this.screenOf(ex, ey), m = this.screenOf((cx + ex) / 2, (cy + ey) / 2);
         if (curS(e[0], e[1]) < 0 || curS(m[0], m[1]) < 0) { r.pts.length = Math.max(j, 1); used = Math.max(j - 1, 0); break; }
-        segs.push([cx, cy, ex, ey]);
+        verts.push([ex, ey]);
         rem -= L * t; used = j; cx = px; cy = py;
         if (t < 1) break;
       }
+      // 转弯处抹成圆角（倒角近似）：倒角半径随车头离开拐点的距离渐渐长大，没有突变；折线段数受 K 限制
+      const segs = [];
+      let budget = K - (verts.length - 1);
+      const pv = [verts[0]];
+      for (let i = 1; i < verts.length; i++) {
+        const corner = i < verts.length - 1;
+        if (corner && budget > 0) {
+          const a = verts[i - 1], c = verts[i], b = verts[i + 1];
+          const l1 = Math.hypot(c[0] - a[0], c[1] - a[1]), l2 = Math.hypot(b[0] - c[0], b[1] - c[1]);
+          const rho = Math.min(12, 0.45 * l1, 0.45 * l2);
+          if (rho > 1.5) {
+            pv.push([c[0] + (a[0] - c[0]) / l1 * rho, c[1] + (a[1] - c[1]) / l1 * rho], [c[0] + (b[0] - c[0]) / l2 * rho, c[1] + (b[1] - c[1]) / l2 * rho]);
+            budget--; continue;
+          }
+        }
+        pv.push(verts[i]);
+      }
+      for (let j = 0; j + 1 < pv.length && segs.length < K; j++) segs.push([pv[j][0], pv[j][1], pv[j + 1][0], pv[j + 1][1]]);
       if (!segs.length) segs.push([cx, cy, cx - D[r.dir][0] * 1, cy - D[r.dir][1] * 1]);
       r.pts.length = Math.min(r.pts.length, Math.max(used + 2, 2));
       for (let j = 0; j < K; j++) out.push(segs[j] || [-1e4, -1e4, 0, 0]);

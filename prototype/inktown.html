@@ -7,12 +7,52 @@
 <!-- 墨线小镇（自制）：钢笔淡彩的小镇鸟瞰，房子形状各异（教堂、市集、天井院落、排房），一条连续的小河带桥穿城；图标在铺石广场和公园里；夜里变成深蓝纸上的粉笔线和暖色灯火 -->
 </head>
 <body>
+<script src="scape-life.js"></script>
 <script>
 window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['墨线水环', 'Ink ripples', '光标划过河面时画出的墨线水环', 'Ink-line rings spread across the river as the cursor moves'], life: ['燕子躲闪', 'Swallows veer', '光标快速划过时燕子拐开', 'Swallows veer away from a fast cursor'] },
   weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
   bg: '#f2ecd4',
-  defaults: { sigma: 64, warp: 30, river: 1, trees: 0.5 },
+  defaults: { sigma: 64, warp: 30, river: 1, trees: 0.5, cursor: 1 },
   uni: ['river', 'trees'],
+  // 燕子（白天）；猫和茶杯在 step 里挑点
+  life: makeLife([{ type: 1, n: () => 5, speed: 44, turn: 2.2, mode: 'day', flock: true, groups: 2, flockR: 100, sepR: 14, avoid: 18, wrap: true, wander: 1.5 }]),
+  pets: [],
+  initPets() { this.pets = [{ ty: 2, vis: 0, life: 25 }, { ty: 3, vis: 0, life: 60 }]; },
+  petSpot(pt) {
+    if (!FB) return false;
+    for (let k = 0; k < 40; k++) {
+      const x = SAFE.l + 40 + Math.random() * (W - SAFE.l - SAFE.r - 80), y = SAFE.t + 40 + Math.random() * (H - SAFE.t - SAFE.b - 80);
+      const f = curS(x, y);
+      if (f < 12 || f > 26) continue;
+      if (this.pets.some(o => o !== pt && Math.hypot(o.x - x, o.y - y) < 90)) continue;
+      pt.x = x; pt.y = y; pt.a = pt.ty === 2 ? Math.random() * 6.283 : 0; pt.life = 40 + Math.random() * 60; return true;
+    }
+    return false;
+  },
+  onResize() { this.life.reset(); this.pets = []; },
+  step(dt, t) {
+    dt = Math.min(dt, 0.1);
+    this.life.step(dt, t);
+    const CU = window.SCAPE_CURSOR, cs = CU ? Math.hypot(CU.vx, CU.vy) : 0, am = CU && CU.amt ? CU.amt() : 1;
+    if (CU && CU.k('life') > 0.1 && cs > 120) for (const a of this.life.agents) {      // 燕子被快速的光标惊得拐开（按光标外推 0.05s 的位置躲，转向速度随强度）
+      const dx = a.x - (CU.x + CU.vx * 0.05), dy = a.y - (CU.y + CU.vy * 0.05), d = Math.hypot(dx, dy), R = 120;
+      if (d < R && d > 0.1) { const tg = Math.atan2(dy, dx); a.a += Math.atan2(Math.sin(tg - a.a), Math.cos(tg - a.a)) * Math.min(1, dt * 6 * am * (1 - d / R) * Math.min(1.5, cs / 500)); }
+    }
+    const out = this.life.objects();
+    if (!this.pets.length) this.initPets();
+    for (const pt of this.pets) {
+      if (pt.x === undefined || pt.relocate) { if (this.petSpot(pt)) pt.relocate = false; else { pt.vis = 0; continue; } }
+      pt.life -= dt;
+      const lost = pt.life <= 0 || (!!FB && curS(pt.x, pt.y) < 6);                 // 到期或地形盖过来：先淡出再换地方
+      pt.vis = lost ? Math.max(0, pt.vis - 2.2 * dt) : Math.min(1, pt.vis + 0.5 * dt);
+      if (lost && pt.vis <= 0) { pt.relocate = true; continue; }
+      if (pt.vis > 0.01) out.push([pt.x, pt.y, pt.a, pt.ty + Math.min(pt.vis, 1) * 0.99]);
+    }
+    this.objects = out.slice(0, 48);
+  },
+  objects: [],
   glsl: `
 #define RIVER uP[0]
 #define TREES uP[1]
@@ -454,8 +494,64 @@ vec4 scene(vec2 p) {
 
 vec3 live(vec2 p, vec4 b) {
   vec3 col = b.rgb;
-  float cl = ss(0.55, 0.75, N(p * 0.5 + vec2(-uTime * 6.0, uTime * 2.0), 900.0).r);
-  col *= 1.0 - cl * 0.05 * (1.0 - uNight);
+  float cl = ss(0.42, 0.82, N(p * 0.5 + vec2(-uTime * 6.0, uTime * 2.0), 900.0).r);    // 云影：边缘很软，慢慢飘过
+  col *= 1.0 - cl * 0.07 * (1.0 - uNight);
+  if (uRipN > 0) {                                           // 光标划过河面：墨线水环
+    float lum0 = dot(col, vec3(0.299, 0.587, 0.114));
+    float w0 = ss(0.14, 0.22, col.b - col.r) * (1.0 - ss(0.16, 0.5, lum0));
+    if (w0 > 0.3) {
+      float rp = curRipple(p);
+      col = mix(col, INK, ss(0.03, 0.22, rp) * 0.15 * w0);          // 浪峰处淡淡洇一点墨
+    }
+  }
+  // 小生灵：1 = 燕子（墨线两笔翅膀，拍几下滑一会儿）、2 = 坐在广场边的猫（尾巴轻摆、偶尔伸懒腰）、3 = 露台上的茶杯（热气一缕缕）
+  for (int i = 0; i < 48; i++) {
+    if (i >= uObjN) break;
+    vec4 ob = uObj[i];
+    vec2 d = p - ob.xy;
+    if (abs(d.x) > 24.0 || abs(d.y) > 24.0) continue;
+    float ty = floor(ob.w), vis = fract(ob.w) / 0.99;
+    float ph = float(i) * 2.3;
+    vec3 ink = mix(INK, vec3(0.70, 0.78, 0.93), uNight);
+    if (ty < 1.5) {
+      vec2 q = rot(d, -ob.z);
+      float burst = ss(-0.2, 0.35, sin(uTime * 0.7 + ph)), fl = mix(0.2, sin(uTime * 11.0 + ph * 3.0), burst);
+      float sp = 3.0 + 4.0 * abs(fl);
+      vec2 qs = rot(d - vec2(5.0, 8.0), -ob.z);
+      col *= 1.0 - 0.07 * ss(4.5, 0.0, length(qs / vec2(1.0, 1.0 + sp * 0.35))) * vis * (1.0 - uNight);
+      float wing = min(segD(q, vec2(0.5, 0.0), vec2(-2.2, sp)), segD(q, vec2(0.5, 0.0), vec2(-2.2, -sp)));
+      float body = segD(q, vec2(-3.4, 0.0), vec2(2.2, 0.0));
+      float tail = segD(q, vec2(-3.4, 0.0), vec2(-6.2, 0.9)) ;
+      float tail2 = segD(q, vec2(-3.4, 0.0), vec2(-6.2, -0.9));
+      float dd = min(min(wing - 0.35, body - 0.55), min(tail, tail2) - 0.2);
+      col = mix(col, ink, (1.0 - ss(0.0, 0.9, dd)) * vis * 0.85);
+    } else if (ty < 2.5) {
+      vec2 q = rot(d, -ob.z);
+      float f = fract(uTime / 19.0 + ph * 0.07), st = ss(0.0, 0.06, f) * (1.0 - ss(0.15, 0.22, f));
+      float L = 3.0 + 2.2 * st;
+      col *= 1.0 - 0.10 * ss(1.0, -1.0, length((q - vec2(1.0, 1.4)) / vec2(L + 1.5, 3.0)) - 1.0) * vis * (1.0 - uNight);
+      float tw = 2.6 * sin(uTime * 1.1 + ph) * (1.0 - 0.6 * st);
+      float tail = segD(q, vec2(-L, 0.0), vec2(-L - 3.2, tw)) - 0.4;
+      float bd = (length(vec2(q.x / (L + 0.4), q.y / 2.0)) - 1.0) * 2.0;
+      float hd = length(q - vec2(L + 0.9 + 0.5 * st, 0.0)) - 1.5;
+      float ear = min(length(q - vec2(L + 0.5 + 0.5 * st, 1.25)), length(q - vec2(L + 0.5 + 0.5 * st, -1.25))) - 0.5;
+      vec3 fur = mix(vec3(0.93, 0.80, 0.62), vec3(0.42, 0.40, 0.46), step(0.5, hash2(vec2(floor(ph), 8.0))));
+      col = mix(col, fur, ss(0.7, -0.4, min(min(bd, hd), ear)) * vis * 0.95);
+      col = mix(col, ink, (1.0 - ss(0.0, 0.8, min(abs(min(bd, hd)) - 0.15, tail))) * vis * 0.8);
+    } else {
+      float dl = length(d);
+      col = mix(col, STONE * (1.0 - 0.1 * uNight), ss(0.8, -0.4, dl - 3.8) * vis);
+      col = mix(col, ink, (1.0 - ss(0.0, 0.8, abs(dl - 3.8))) * vis * 0.7);
+      col = mix(col, ink, (1.0 - ss(0.0, 0.8, abs(length(d - vec2(0.3, -0.2)) - 1.3))) * vis * 0.8);
+      for (int k = 0; k < 3; k++) {
+        float fk = float(k), sph = fract(uTime * 0.2 + fk * 0.333 + ph * 0.1);
+        float sx = 0.3 + 1.8 * sin(uTime * 0.8 + fk * 2.0 + sph * 4.0) * sph;
+        float sd2 = abs(d.x - sx);
+        float yy = -0.8 - 12.0 * sph;
+        col = mix(col, ink, ss(0.9, 0.0, sd2) * ss(2.5, 0.0, abs(d.y - yy)) * 0.45 * sin(3.1416 * sph) * vis);   // 墨线画的一缕热气
+      }
+    }
+  }
   if (uNight > 0.002) {
     // 夜：深蓝的纸，墨线变成淡淡的粉笔蓝，窗灯和路灯是暖色的小湿染
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -491,10 +587,10 @@ vec3 live(vec2 p, vec4 b) {
     nc = mix(nc, vec3(0.74, 0.81, 0.95), (1.0 - ss(0.4, 1.4, abs(d1))) * 0.55 * (1.0 - cres));
     nc += vec3(0.9, 0.88, 0.7) * exp(-max(md - 24.0, 0.0) / 22.0) * 0.12 * (1.0 - cres);
     // 灯光
-    float fl = 0.86 + 0.14 * sin(uTime * 2.3 + p.x * 0.17 + p.y * 0.11);
+    float fl = 0.88 + 0.07 * sin(uTime * 2.3 + p.x * 0.17 + p.y * 0.11) + 0.05 * sin(uTime * 3.7 + p.x * 0.11 - p.y * 0.19) * (0.6 + 0.4 * sin(uTime * 0.7 + p.x * 0.05));   // 烛火：两层不同快慢的摇曳
     float wob = mix(1.0, 0.7 + 0.3 * sin(uTime * 1.7 + p.y * 0.5 + p.x * 0.03), wat);
     nc += vec3(1.0, 0.74, 0.36) * b.a * 0.85 * fl * wob;
-    float gl = ss(0.82, 0.9, N(p * vec2(1.0, 2.8) + vec2(uTime * 6.0, 0.0), 120.0).r) * wat;
+    float gl = ss(0.74, 0.92, N(p * vec2(1.0, 2.8) + vec2(uTime * 6.0, 0.0), 120.0).r) * wat;
     nc += vec3(0.5, 0.6, 0.8) * gl * 0.25;
     col = mix(col, nc, uNight);
   }

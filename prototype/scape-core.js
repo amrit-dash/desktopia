@@ -16,7 +16,7 @@ const SC = window.SCAPE;
 // SC.weather：在画面上叠加天气（雨、雪、雾、云影、晨昏暖光）；SC.weatherData：只要实时数据（主题自己画天气）
 // wx：0 实时 / 1 晴 / 2 多云 / 3 雨 / 4 雪 / 5 雾 / 6 大风 / 7 关闭；城市用名字 + 经纬度（设置窗口里搜索选好）
 const WXP = (SC.weather || SC.weatherData) ? { wx: 0, cityName: 'Bengaluru, India', lat: 12.97, lon: 77.59, night: 2 } : {};
-const P = Object.assign({ sigma: 80, warp: 34, adaptive: 1, night: 0 }, WXP, SC.defaults);
+const P = Object.assign({ sigma: 80, warp: 34, adaptive: 1, night: 0, widgetLand: 1 }, SC.cursor ? { cursor: 1, curAmt: 1, curRipple: 0, curPush: 1, curLife: 1 } : {}, WXP, SC.defaults);   // widgetLand：小组件周围的地形范围（倍数，0 = 不长地形）
 const DEFAULTS = Object.assign({}, P);
 if (DEMO) for (const k in P) if (QS.has(k)) P[k] = +QS.get(k);   // 直接打开页面调试：?night=1&sigma=100
 const STEP = 5, MORPH_MS = 1800;
@@ -92,7 +92,8 @@ function computeField(rects) {
   const N = Gw * Gh, f1 = new Float32Array(N);
   const sig = P.sigma, is1 = 1 / (sig * sig), wa = P.warp * 2.2, wmax = wa * 0.5;
   for (const r of rects) {
-    const R = 5.5 * sig + Math.max(r.hw, r.hh) * 0.5 + wmax;
+    const rs = r.sg || sig, ri = 1 / (rs * rs);                    // 小组件可以有自己的 sigma（widgetLand）
+    const R = 5.5 * rs + Math.max(r.hw, r.hh) * 0.5 + wmax;
     const gx0 = Math.max(0, Math.floor((r.cx - R) / STEP)), gx1 = Math.min(Gw - 1, Math.ceil((r.cx + R) / STEP));
     const gy0 = Math.max(0, Math.floor((r.cy - R) / STEP)), gy1 = Math.min(Gh - 1, Math.ceil((r.cy + R) / STEP));
     for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
@@ -100,7 +101,7 @@ function computeField(rects) {
       const qx = gx * STEP + NZ.wx[i] * wa, qy = gy * STEP + NZ.wy[i] * wa;
       let dx = Math.abs(qx - r.cx) - r.hw * 0.5, dy = Math.abs(qy - r.cy) - r.hh * 0.5;
       if (dx < 0) dx = 0; if (dy < 0) dy = 0;
-      f1[i] += Math.exp(-(dx * dx + dy * dy) * is1);
+      f1[i] += Math.exp(-(dx * dx + dy * dy) * ri);
     }
   }
   const c0 = Math.sqrt(-Math.log(0.35)), s = new Float32Array(N), fMin = Math.exp(-30);
@@ -126,6 +127,12 @@ uniform vec2 uRes, uGrid;
 uniform float uScale, uSeed, uStep, uMix, uTime, uNight;
 uniform vec4 uWx;               // 天气：云影、雨、雪、雾（0..1，渐变）
 uniform vec2 uWx2;              // 风、晨昏暖光
+uniform float uHaze;            // 热气抖动强度（0..1，主题用 SCAPE.haze 打开）
+uniform vec4 uCur;              // 光标：位置 xy（CSS px）、速度 zw（px/s，已平滑）
+uniform float uCurA;            // 光标活跃度 0..1（停下来几秒后慢慢退到 0）；“推开”开关关掉时为 0
+uniform float uCurL;            // 同上，但跟“生灵反应”开关走（着色器里需要的话）
+uniform vec4 uRip[8];           // 光标划出的水波：xy 位置、z 年龄（秒）、w 强度
+uniform int uRipN;
 uniform vec4 uSafe;            // 上、右、下、左（CSS px）
 uniform float uP[8];           // 主题参数（SCAPE.uni 列出的键）
 uniform vec4 uObj[48];         // 小物体（SCAPE.objects）
@@ -202,6 +209,33 @@ vec3 weatherFx(vec2 p, vec3 col) {
   return col;
 }
 `;
+const CURSOR_GLSL = `
+// ---------- 光标互动（主题用 SCAPE.cursor 打开；宿主每帧发来光标位置） ----------
+float curRipple(vec2 p) {                 // 水面起伏：每个波纹是往外扩散、渐渐变弱的一圈
+  float h = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= uRipN) break;
+    vec4 r = uRip[i];
+    vec2 d2 = p - r.xy;
+    float R = 10.0 + r.z * 64.0, w = 10.0 + r.z * 9.0;           // 慢慢扩散的一两圈宽而低的波，越往外越平
+    float d = length(d2) - R;
+    if (abs(d) > 3.0 * w) continue;
+    float env = exp(-r.z * 1.4) * r.w * ss(0.0, 0.35, r.z);
+    h += sin(d * 0.15) * exp(-d * d / (2.0 * w * w)) * env * 0.6;
+  }
+  return h;
+}
+vec2 curRippleGrad(vec2 p) {              // 水波的斜率（拿来扭曲倒影、算高光）
+  if (uRipN == 0) return vec2(0.0);
+  const float e = 1.5;
+  return vec2(curRipple(p + vec2(e, 0.0)) - curRipple(p - vec2(e, 0.0)), curRipple(p + vec2(0.0, e)) - curRipple(p - vec2(0.0, e))) / (2.0 * e);
+}
+vec2 curPush(vec2 p, float R) {           // 光标附近往外推开的位移方向（0..1），R 为影响半径
+  vec2 d = p - uCur.xy; float l = length(d);
+  return uCurA * d / max(l, 1.0) * exp(-l * l / (R * R));
+}
+float curNear(vec2 p, float R) { vec2 d = p - uCur.xy; return uCurA * exp(-dot(d, d) / (R * R)); }
+`;
 const MAIN = `
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y * uScale - gl_FragCoord.y) / uScale;
@@ -209,6 +243,16 @@ void main() {
   o = scene(p);
 #else
   vec4 b = texelFetch(uStatic, ivec2(gl_FragCoord.xy), 0);
+#ifdef SCAPE_HAZE
+  if (uHaze > 0.001) {                     // 热气：画面像隔着上升的热空气轻轻抖动；HAZE_MODE 0 靠近图标，1 远离图标，2 全屏
+    float fh = field(p);
+    float hm = HAZE_MODE == 0 ? ss(90.0, 0.0, fh) : HAZE_MODE == 1 ? ss(8.0, 70.0, fh) : 1.0;
+    if (hm > 0.01) {
+      vec2 wob = (N(p * vec2(1.0, 0.6) + vec2(0.0, uTime * 30.0), 40.0).rg - 0.5) * 3.6 * uHaze * hm;
+      b = stat(p + wob);
+    }
+  }
+#endif
   vec3 lc = live(p, b);
 #ifdef SCAPE_WEATHER
   lc = weatherFx(p, lc);
@@ -226,7 +270,7 @@ function program(defs) {
   };
   const p = gl.createProgram();
   gl.attachShader(p, mk(gl.VERTEX_SHADER, VS));
-  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, '#version 300 es\n' + defs + PRELUDE + SC.glsl + (SC.weather ? WEATHER_GLSL : '') + MAIN));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, '#version 300 es\n' + defs + PRELUDE + CURSOR_GLSL + SC.glsl + (SC.weather ? WEATHER_GLSL : '') + MAIN));
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(p));
   const U = {};
@@ -234,7 +278,8 @@ function program(defs) {
   for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); U[nm] = gl.getUniformLocation(p, nm); }
   return { p, U };
 }
-const PS = program('#define STATIC_PASS\n'), PL = program(SC.weather ? '#define SCAPE_WEATHER\n' : '');
+const HAZE_MODES = { near: 0, far: 1, all: 2 };
+const PS = program('#define STATIC_PASS\n'), PL = program((SC.weather ? '#define SCAPE_WEATHER\n' : '') + (SC.haze ? `#define SCAPE_HAZE\n#define HAZE_MODE ${HAZE_MODES[SC.haze] ?? 2}\n` : ''));
 gl.bindVertexArray(gl.createVertexArray());
 
 let noiseTex = null;
@@ -283,7 +328,7 @@ let icons = [], widgets = [];
 // computeField 里用的是 hw * 0.5 当核心半宽：图标小，这样刚好；大的小组件会只剩一半，景色缩在小组件框里面（Amrit 反馈）。
 // 所以小组件按整个矩形再往外放一点算，让场的边界和图标一样伸到框外面
 const iconRects = () => icons.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: Math.max(2, ic.w / 2 - 4), hh: Math.max(2, ic.h / 2 - 2) }))
-  .concat(widgets.map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w + P.sigma * 0.3, hh: ic.h + P.sigma * 0.3 })));
+  .concat(+P.widgetLand > 0.001 ? widgets.map(ic => { const wl = Math.min(2, +P.widgetLand); return { cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: ic.w + P.sigma * 0.3 * wl, hh: ic.h + P.sigma * 0.3 * wl, sg: P.sigma * Math.max(0.15, wl) }; }) : []);
 const curS = (x, y) => FB ? sampleArr(FA.s, x, y) * (1 - curMix) + sampleArr(FB.s, x, y) * curMix : 999;
 function commit(fromEmpty = false) {
   const nf = computeField(P.adaptive ? iconRects() : []);
@@ -394,7 +439,7 @@ function wxStep(dt) {
   for (const key in tg) wxCur[key] += (tg[key] - wxCur[key]) * k;
 }
 const T0 = performance.now();
-let lastT = 0, paused = false, frameN = 0, lastDraw = 0;
+let lastT = 0, nextT = 0, paused = false, frameN = 0, lastDraw = 0;
 const objBuf = new Float32Array(48 * 4);
 function setUniforms({ U }, now, live) {
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noiseTex);
@@ -412,6 +457,16 @@ function setUniforms({ U }, now, live) {
   gl.uniform1f(U.uNight, nightNow);
   if (U.uWx) gl.uniform4f(U.uWx, wxCur.cloud, wxCur.rain, wxCur.snow, wxCur.fog);
   if (U.uWx2) gl.uniform2f(U.uWx2, wxCur.wind, wxCur.gold);
+  if (U.uHaze) gl.uniform1f(U.uHaze, Math.max(0, Math.min(1, +P.shimmer || 0)));
+  if (U.uCur) {
+    gl.uniform4f(U.uCur, CUR.x, CUR.y, CUR.vx, CUR.vy);
+    gl.uniform1f(U.uCurA, Math.min(1.5, CUR.k('push')));
+    if (U.uCurL) gl.uniform1f(U.uCurL, Math.min(1.5, CUR.k('life')));
+    const n = CUR.on('ripple') ? CUR.rips.length : 0, buf = new Float32Array(32), tn = performance.now() / 1000;
+    for (let i = 0; i < n; i++) { const r = CUR.rips[i]; buf.set([r.x, r.y, tn - r.t, r.s], i * 4); }
+    if (U.uRip) gl.uniform4fv(U.uRip, buf);
+    if (U.uRipN) gl.uniform1i(U.uRipN, n);
+  }
   gl.uniform4f(U.uSafe, SAFE.t, SAFE.r, SAFE.b, SAFE.l);
   if (U.uP) gl.uniform1fv(U.uP, (SC.uni || []).map(k => +P[k] || 0).concat([0, 0, 0, 0, 0, 0, 0, 0]).slice(0, 8));
   if (U.uObj) {
@@ -441,16 +496,55 @@ function draw(now) {
   gl.useProgram(PL.p); setUniforms(PL, now, true);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
+// ---------- 光标 ----------
+// 壁纸窗口收不到鼠标事件：macOS 宿主每帧发 {t:'cursor', x, y}（物理像素）；浏览器预览里直接用 mousemove
+const CUR = { x: -1e4, y: -1e4, vx: 0, vy: 0, act: 0, t: 0, seen: false, moved: 0, lastRip: 0, rips: [] };
+function cursorIn(x, y) {
+  const now = performance.now() / 1000;
+  const off = x < -5000 || y < -5000, jump = Math.abs(x - CUR.x) + Math.abs(y - CUR.y) > 600;
+  if (off) { CUR.x = CUR.y = -1e4; CUR.vx = CUR.vy = 0; CUR.seen = false; return; }   // 光标去了别的屏幕
+  if (jump) { CUR.vx = CUR.vy = 0; CUR.x = x; CUR.y = y; CUR.t = now; CUR.seen = true; return; }   // 从别处跳回来：不当成猛甩
+  if (CUR.seen && now - CUR.t < 0.5) {
+    const dt = Math.max(1 / 120, now - CUR.t), k = 0.35;
+    CUR.vx += ((x - CUR.x) / dt - CUR.vx) * k; CUR.vy += ((y - CUR.y) / dt - CUR.vy) * k;
+  } else { CUR.vx = CUR.vy = 0; }
+  if (Math.abs(x - CUR.x) + Math.abs(y - CUR.y) > 0.5) CUR.moved = now;
+  CUR.x = x; CUR.y = y; CUR.t = now; CUR.seen = true;
+  const sp = Math.hypot(CUR.vx, CUR.vy);
+  // 按走过的距离出波纹（约每 70px 一个），不是按时间：慢慢划只留几圈，快甩也不会一下子堆满
+  const lr = CUR.rips[CUR.rips.length - 1];
+  if (CUR.on('ripple') && sp > 40 && now - CUR.lastRip > 0.06 && (!lr || Math.hypot(x - lr.x, y - lr.y) > 70)) {
+    CUR.rips.push({ x, y, t: now, s: Math.min(1, (0.2 + sp / 1800) * CUR.amt()) }); CUR.lastRip = now;
+    if (CUR.rips.length > 6) CUR.rips.shift();
+  }
+}
+function cursorStep(dt) {
+  const now = performance.now() / 1000;
+  if (now - CUR.moved > 0.12) { const k = Math.min(1, dt * 6); CUR.vx -= CUR.vx * k; CUR.vy -= CUR.vy * k; }
+  const target = CUR.seen && now - CUR.moved < 2.5 ? 1 : 0;
+  CUR.act += (target - CUR.act) * Math.min(1, dt * (target ? 4 : 0.8));
+  while (CUR.rips.length && now - CUR.rips[0].t > 3.2) CUR.rips.shift();
+}
+// 三个通道，各有开关：ripple 水波 / 拖尾，push 推开 / 吸引 / 弯折，life 生灵反应。主题在 JS 里用 SCAPE_CURSOR.k('life') 等取强度（0..1）
+const CUR_KEY = { ripple: 'curRipple', push: 'curPush', life: 'curLife' };
+CUR.on = ch => !!SC.cursor && P.cursor !== 0 && (!CUR_KEY[ch] || P[CUR_KEY[ch]] !== 0);
+CUR.amt = () => Math.max(0, Math.min(2, P.curAmt == null ? 1 : +P.curAmt));   // 强度：同时放大反应幅度和反应速度
+CUR.k = ch => CUR.on(ch) ? CUR.act * CUR.amt() : 0;
+window.SCAPE_CURSOR = CUR;
+if (!WALL) addEventListener('mousemove', e => cursorIn(e.clientX, e.clientY));
 function frame(now) {
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
-  if (now - lastT < 31) return;                      // 30fps
+  if (paused) { lastT = 0; nextT = 0; return; }
+  // 30fps 稳定节拍：按固定的 33.3ms 网格出帧（允许 4ms 提前量），不随 rAF 时间戳的抖动忽快忽慢；落后太多就重新对齐
+  if (nextT && now + 4 < nextT) return;
+  nextT = nextT && now - nextT < 60 ? nextT + 1000 / 30 : now + 1000 / 30;
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
   lastT = now; frameN++;
   const e = Math.min(Math.max((now - morphT0) / morphDur, 0), 1);
   curMix = e < 0.5 ? 2 * e * e : 1 - Math.pow(-2 * e + 2, 2) / 2;
   if ((SC.weather || SC.weatherData) && frameN % 60 === 1) wxFetch();
   wxStep(dt);
+  cursorStep(dt);
   if (SC.step) SC.step(dt, (now - T0) / 1000);
   draw(now);
 }
@@ -469,7 +563,7 @@ function applySettings(v) {
     if (k === 'lat' || k === 'lon' || k === 'wx') WX.at = 0;
     P[k] = v[k]; any = true;
     if (k === 'adaptive') adaptiveChanged = true;
-    if (k === 'sigma' || k === 'warp' || (SC.fieldKeys || []).includes(k)) field = true;
+    if (k === 'sigma' || k === 'warp' || k === 'widgetLand' || (SC.fieldKeys || []).includes(k)) field = true;
   }
   if (!any) return;
   if (adaptiveChanged && FB) commit(); else if (field && FB) refresh();
@@ -501,6 +595,7 @@ function startHosted() {
     }
     if (m.t === 'settings') { applySettings(m.v || {}); if (paused) draw(performance.now()); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); if (paused) draw(performance.now()); return; }
+    if (m.t === 'cursor') { const kk = window.devicePixelRatio || 1; if (Number.isFinite(m.x) && Number.isFinite(m.y)) cursorIn(m.x / kk, m.y / kk); return; }
     if (m.t !== 'icons') return;
     const k = window.devicePixelRatio || 1;
     const rect = ([l, t, r, b]) => ({ x: l / k, y: t / k, w: (r - l) / k, h: (b - t) / k });

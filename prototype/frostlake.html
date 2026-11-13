@@ -10,9 +10,11 @@
 <body>
 <script>
 window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['冰面霜雾', 'Frost breath', '光标划过冰面时留下一团渐渐散去的霜雾', 'A faint frosty haze trails the cursor across the ice'], push: ['吹散飘雪', 'Snow scatter', '快速移动的光标把飘落的雪花吹开', 'A fast cursor blows the falling snow aside'], life: ['溜冰人反应', 'Skaters react', '溜冰的人避开快速的光标', 'Skaters veer away from a fast cursor'] },
   weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
   bg: '#0b1a22',
-  defaults: { sigma: 58, warp: 40, trees: 0.6, cracks: 0.6, snowfall: 0.5, aurora: 0.7, skaters: 2, critters: 2, birds: 2 },
+  defaults: { cursor: 1, sigma: 58, warp: 40, trees: 0.6, cracks: 0.6, snowfall: 0.5, aurora: 0.7, skaters: 2, critters: 2, birds: 2 },
   uni: ['trees', 'cracks', 'snowfall', 'aurora'],
   glsl: `
 #define TREES uP[0]
@@ -324,11 +326,13 @@ float stars(vec2 p) {
   float br = 0.35 + 0.65 * hash2(g + 4.4);
   return (exp(-d * d * (1.6 - 1.0 * big)) * br * tw) * (1.0 + 1.2 * big);
 }
+// 阵风：雪花和炊烟共用同一个风场，一起被吹歪
+float gust() { return 0.5 + 0.5 * sin(uTime * 0.21) * sin(uTime * 0.53 + 1.3); }
 float flakes(vec2 p) {
   float s = 0.0;
   for (int k = 0; k < 3; k++) {
     float fk = float(k), gs = 34.0 + 28.0 * fk;
-    vec2 q = p - vec2(uTime * (9.0 + 6.0 * fk) + sin(uTime * 0.3 + fk) * 14.0, uTime * (22.0 + 15.0 * fk)) + fk * 57.0;
+    vec2 q = p - vec2(uTime * (9.0 + 6.0 * fk) + sin(uTime * 0.3 + fk) * 14.0 + gust() * 26.0 * (1.0 + fk), uTime * (22.0 + 15.0 * fk)) + fk * 57.0;
     vec2 cell = floor(q / gs);
     float fl = hash2(cell + fk * 17.0);
     if (fl > SNOWF * (0.95 - 0.12 * fk)) continue;
@@ -484,7 +488,58 @@ vec3 skater(vec2 p, vec3 col, vec4 ob, float vis, float hd, float id, inout vec3
   return col;
 }
 
+// 冰钓洞：靠近小岛的冰面上一个圆洞、一只橙色的桶，浮漂偶尔荡开一圈涟漪；夜里洞边点一盏小灯
+vec3 iceHole(vec2 p, vec3 col, inout vec3 lamp) {
+  const float G = 300.0;
+  vec2 c = floor(p / G);
+  float h = hash2(c + 41.0);
+  if (h > 0.55) return col;
+  vec2 cp = (c + 0.3 + 0.4 * vec2(hash2(c + 42.0), hash2(c + 43.0))) * G;
+  vec2 v = p - cp;
+  if (dot(v, v) > 900.0) return col;
+  float ph = fract((uTime + h * 90.0) / (70.0 + 20.0 * h));
+  float vis = ss(0.0, 0.08, ph) * (1.0 - ss(0.82, 0.92, ph));
+  float sl = landS(cp);
+  vis *= ss(35.0, 60.0, sl) * ss(190.0, 150.0, sl) * ss(60.0, 90.0, length(cp - cabinPos()));
+  if (vis < 0.01) return col;
+  float rr = length(v);
+  float hole = rr - 5.5;
+  col = mix(col, col * 0.55 + vec3(0.0, 0.01, 0.015), ss(1.2, -0.6, hole) * vis);
+  col = mix(col, vec3(0.62, 0.78, 0.86), (1.0 - ss(0.0, 1.0, abs(hole - 0.6))) * 0.35 * vis);    // 洞沿的薄霜
+  float age = fract(uTime / 6.5 + h * 5.0);
+  float ring = (1.0 - ss(0.0, 1.0, abs(rr - 0.8 - age * 4.2))) * (1.0 - age) * (1.0 - age) * ss(0.0, 0.08, age);
+  col += vec3(0.7, 0.85, 0.92) * ring * 0.18 * vis * ss(0.0, -0.5, hole);
+  float bob = 1.0 - ss(0.5, 1.4, length(v - vec2(1.0, -0.5) + vec2(0.0, 0.5 * sin(uTime * 1.1 + h * 9.0))));
+  col = mix(col, vec3(0.9, 0.18, 0.12), bob * vis);
+  vec2 bq = v - vec2(11.0, 6.0);
+  col = mix(col, col * 0.6, (1.0 - ss(0.0, 2.5, length(bq - vec2(1.5, 2.0)) - 3.5)) * 0.4 * vis);
+  col = mix(col, mix(vec3(0.86, 0.38, 0.10), vec3(0.98, 0.62, 0.25), ss(2.5, -2.5, bq.y - bq.x * 0.4)), (1.0 - ss(0.0, 0.7, length(bq) - 3.4)) * vis);
+  col = mix(col, vec3(0.3, 0.18, 0.1), (1.0 - ss(0.0, 0.7, length(bq) - 2.0)) * vis);
+  lamp += vec3(1.0, 0.72, 0.38) * exp(-dot(v - vec2(-9.0, 4.0), v - vec2(-9.0, 4.0)) / 110.0) * 0.5 * vis * (0.85 + 0.15 * sin(uTime * 6.0 + h * 9.0));
+  col = mix(col, vec3(1.0, 0.85, 0.5), (1.0 - ss(0.0, 0.6, length(v - vec2(-9.0, 4.0)) - 1.2)) * vis * uNight);
+  return col;
+}
+
+vec3 liveCore(vec2 p, vec4 b);
+// 冰面上光标留下的一团淡淡的霜雾（像呼出的白气），沿走过的路径慢慢散掉
 vec3 live(vec2 p, vec4 b) {
+  vec3 c = liveCore(p, b);
+  if (uRipN > 0 && b.a > 0.5) {
+    float hz = 0.0;
+    for (int i = 0; i < 8; i++) {
+      if (i >= uRipN) break;
+      vec4 r = uRip[i];
+      vec2 d = p - r.xy;
+      float rad = 38.0 + r.z * 26.0;
+      if (dot(d, d) > rad * rad * 6.0) continue;
+      hz += exp(-dot(d, d) / (rad * rad)) * exp(-r.z * 0.85) * r.w * ss(0.0, 0.25, r.z);
+    }
+    hz *= 0.65 + 0.35 * N(p + vec2(uTime * 6.0, 0.0), 40.0).r;
+    c = mix(c, vec3(0.80, 0.91, 0.98) * (1.0 - 0.45 * uNight), clamp(hz, 0.0, 1.0) * 0.16 * b.a);
+  }
+  return c;
+}
+vec3 liveCore(vec2 p, vec4 b) {
   vec3 col = b.rgb;
   float ice = b.a;
   float dayK = 1.0 - uNight;
@@ -495,6 +550,7 @@ vec3 live(vec2 p, vec4 b) {
   col += vec3(0.52, 0.70, 0.85) * (0.05 + 0.08 * (1.0 - p.y / uRes.y)) * (0.7 + 0.5 * cl) * ice * dayK;
 
   vec3 lamp = vec3(0.0);
+  if (ice > 0.5) col = iceHole(p, col, lamp);
   // 冰痕（溜冰的人身后，前亮后淡，断断续续）
   if (ice > 0.01) {
     float tr = 0.0;
@@ -513,7 +569,7 @@ vec3 live(vec2 p, vec4 b) {
       float age = clamp(fract(ob.w) / 0.99, 0.0, 1.0);
       float f = 1.0 - age; f *= f;
       float lines = 1.0 - ss(0.2, 0.9, abs(l - 1.5 + (N(p, 40.0).r - 0.5) * 0.8));
-      tr = max(tr, lines * ss(0.25, 0.55, N(p, 22.0).g) * f);
+      tr = max(tr, lines * ss(0.25, 0.55, N(p, 22.0).g) * f * ss(0.0, 14.0, landS(p)));
     }
     col += vec3(0.50, 0.62, 0.70) * tr * 0.6 * ice;
   }
@@ -524,6 +580,7 @@ vec3 live(vec2 p, vec4 b) {
     float typ = floor(ob.w);
     if (typ >= 10.0) continue;
     float vis = fract(ob.w) / 0.99;
+    vis = vis * vis * (3.0 - 2.0 * vis);
     float zi = floor(ob.z / 7.0), hd = ob.z - 7.0 * zi, mv = floor(zi / 4.0), id = zi - 4.0 * mv;
     if (typ < 0.5) col = hare(p, col, ob, vis, hd, id, mv);
     else if (typ < 1.5) col = fox(p, col, ob, vis, hd, id, mv);
@@ -536,7 +593,7 @@ vec3 live(vec2 p, vec4 b) {
     if (length(p - ch) < 90.0) {
       for (int k = 0; k < 5; k++) {
         float age = fract(uTime * 0.12 + float(k) * 0.2 + hash2(vec2(float(k), 3.0)) * 0.1);
-        vec2 sp = ch + vec2(6.0, -4.0) * age * 9.0 + vec2(sin(uTime * 0.7 + float(k) * 2.0) * 4.0 * age, 0.0);
+        vec2 sp = ch + vec2(6.0, -4.0) * age * 9.0 + vec2(sin(uTime * 0.7 + float(k) * 2.0) * 4.0 * age + gust() * 14.0 * age, 0.0);
         float r = 2.0 + 9.0 * age;
         float sm = ss(r, r * 0.2, length(p - sp)) * (1.0 - age) * ss(0.0, 0.1, age) * 0.32;
         sm *= 0.7 + 0.5 * N(p + float(k) * 13.0, 9.0).r;
@@ -580,7 +637,9 @@ vec3 live(vec2 p, vec4 b) {
     }
   }
   // 飘雪
-  float fk = flakes(p);
+  float cspd = clamp(length(uCur.zw) / 800.0, 0.0, 1.0);
+  vec2 cpush = curPush(p, 120.0) * cspd * 46.0;                          // 光标掠过时把雪花吹开
+  float fk = flakes(p - cpush);
   col = mix(col, mix(vec3(0.97, 0.98, 1.0), vec3(0.62, 0.74, 1.0), uNight), fk * (0.9 - 0.15 * (1.0 - ice) * 0.0));
   return col;
 }
@@ -617,10 +676,15 @@ vec3 live(vec2 p, vec4 b) {
       }
       s.a = R() * 6.283; s.h = []; s.lx = s.x; s.ly = s.y; s.w = 0;
     };
-    while (this.sk.length < nSk) { const s = { id: this.sk.length, p1: R() * 20, p2: R() * 20 }; place(s); this.sk.push(s); }
-    this.sk.length = nSk;
+    for (let i = 0; i < 2; i++) if (!this.sk[i]) { const s = { id: i, p1: R() * 20, p2: R() * 20, vis: 0, lost: false }; place(s); this.sk[i] = s; }
     const SP = 18, TP = 16;
+    const C = window.SCAPE_CURSOR, am = C && C.amt ? C.amt() : 1, curOn = !!(C && C.seen && C.on('life')), curSp = curOn ? Math.hypot(C.vx, C.vy) : 0;
     for (const s of this.sk) {
+      // 淡入淡出：数量变化、被新长出的陆地挤到的时候先淡出，再换位置淡入
+      const on = s.id < nSk && !s.lost;
+      s.vis = clamp(s.vis + (on ? 0.5 : -1.5) * dt, 0, 1);
+      if (s.lost && s.vis <= 0) { place(s); s.lost = false; }
+      if (s.vis <= 0 && s.id >= nSk) continue;
       const sp0 = night > 0.5 ? 32 : 46;
       let w = 0.75 * Math.sin(t * 0.37 + s.p1) + 0.5 * Math.sin(t * 0.91 + s.p2) + 0.25 * Math.sin(t * 1.9 + s.p1 * 2);
       let sp = sp0;
@@ -629,10 +693,19 @@ vec3 live(vec2 p, vec4 b) {
         const cl = clr(s.x + Math.cos(s.a - 0.8) * L, s.y + Math.sin(s.a - 0.8) * L), cr = clr(s.x + Math.cos(s.a + 0.8) * L, s.y + Math.sin(s.a + 0.8) * L);
         w = cr > cl ? 1.9 : -1.9; sp *= 0.8;
       }
-      s.w += (clamp(w, -1.9, 1.9) - s.w) * Math.min(1, dt * 4);
+      if (curOn && curSp > 250) {
+        const cx = (C.x + C.vx * 0.05) - s.x, cy = (C.y + C.vy * 0.05) - s.y, cd = Math.hypot(cx, cy);
+        if (cd < 190) { const rel = angDiff(s.a, Math.atan2(cy, cx)); if (Math.abs(rel) < 1.6) w += (rel > 0 ? -1 : 1) * (1 - cd / 190) * 2.4 * am * Math.min(1, curSp / 900); }
+      }
+      // 两个溜冰的人互相让开
+      for (const o of this.sk) if (o !== s && o.vis > 0.3) {
+        const ox = o.x - s.x, oy = o.y - s.y, od = Math.hypot(ox, oy);
+        if (od < 110 && od > 0.1) { const rel = angDiff(s.a, Math.atan2(oy, ox)); if (Math.abs(rel) < 1.4) w += (rel > 0 ? -1 : 1) * (1 - od / 110) * 2.2; sp *= 0.85 + 0.15 * od / 110; }
+      }
+      s.w += (clamp(w, -1.9, 1.9) - s.w) * Math.min(1, dt * 2.5);
       s.a += s.w * dt;
       s.x += Math.cos(s.a) * sp * dt; s.y += Math.sin(s.a) * sp * dt;
-      if (clr(s.x, s.y) < -12) place(s);
+      if (clr(s.x, s.y) < -12 && !s.lost) s.lost = true;
       if (Math.hypot(s.x - s.lx, s.y - s.ly) >= SP) { s.h.unshift({ x: s.x, y: s.y }); s.lx = s.x; s.ly = s.y; if (s.h.length > TP - 1) s.h.pop(); }
     }
 
@@ -680,7 +753,7 @@ vec3 live(vec2 p, vec4 b) {
             }
           } else {
             const dx = a.tx - a.x, dy = a.ty - a.y, dist = Math.hypot(dx, dy);
-            a.a += clamp(angDiff(a.a, Math.atan2(dy, dx)), -1, 1) * (hare ? 6 : 3) * dt;
+            a.a += clamp(angDiff(a.a, Math.atan2(dy, dx)), -1, 1) * (hare ? 4.5 : 3) * dt;
             let sp;
             if (hare) sp = 88 * Math.pow(Math.max(Math.sin(t * 11.94 + a.id * 1.7), 0), 0.8);
             else sp = 30;
@@ -710,18 +783,19 @@ vec3 live(vec2 p, vec4 b) {
     /* 交给着色器：冰痕点在最前（先画），然后是地上的动物、溜冰的人、飞鸟 */
     const out = [];
     for (const s of this.sk) {
+      if (s.vis <= 0.01) continue;
       const d0 = s.h.length ? Math.hypot(s.x - s.h[0].x, s.y - s.h[0].y) : SP;
       const fracA = clamp(d0 / SP, 0, 1);
       const n = s.h.length + 1;
       out.push([s.x, s.y, n > 1 ? 2 : 0, 10 + 0.0]);
       for (let k = 0; k < s.h.length; k++) {
-        const age = clamp((k + fracA) / (TP - 1), 0, 1);
+        const age = 1 - (1 - clamp((k + fracA) / (TP - 1), 0, 1)) * s.vis;
         out.push([s.h[k].x, s.h[k].y, k === s.h.length - 1 ? 0 : 1, 10 + age * 0.99]);
       }
     }
     const pushAg = (k, typ) => { for (const a of this.ag[k]) if (a.vis > 0.01) out.push([a.x, a.y, wrapA(a.a) + 7 * (a.id + 4 * (a.mv ? 1 : 0)), typ + Math.min(a.vis, 1) * 0.99]); };
     pushAg('hare', 0); pushAg('fox', 1);
-    for (const s of this.sk) out.push([s.x, s.y, wrapA(s.a) + 7 * s.id, 5 + 0.99]);
+    for (const s of this.sk) if (s.vis > 0.01) out.push([s.x, s.y, wrapA(s.a) + 7 * s.id, 5 + s.vis * 0.99]);
     pushAg('raven', 2); pushAg('owl', 3);
     this.objects = out.slice(0, 48);
   },

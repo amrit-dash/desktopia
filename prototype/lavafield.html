@@ -11,8 +11,11 @@
 <body>
 <script>
 window.SCAPE = {
+  haze: 'far',                   // 热气抖动（scape-core 统一实现，强度由参数 shimmer 控制）
   bg: '#2a1a16',
-  defaults: { sigma: 70, warp: 30, flow: 1, crust: 0.6, lakes: 0.5, steam: 0.5, embers: 0.6, heat: 1, haze: 0.6 },
+  cursor: true,
+  cursorFx: { push: ['岩浆搅动', 'Lava stir', '光标处熔岩缝发亮、火星被吹散', 'Lava seams glow and embers scatter near the cursor'] },
+  defaults: { cursor: 1, shimmer: 0.4, sigma: 70, warp: 30, flow: 1, crust: 0.6, lakes: 0.5, steam: 0.5, embers: 0.6, heat: 1, haze: 0.6 },
   uni: ['flow', 'crust', 'lakes', 'steam', 'embers', 'heat', 'haze', '_rs'],
   // 在 JS 里沿屏幕找最空旷的路线，铺两条保证存在的主河（折线点放进 objects）
   onField() {
@@ -103,10 +106,11 @@ bool ventAt(vec2 c, out vec2 vp) {
   return hv < STEAM * 0.9;
 }
 // 只在靠近岩浆的岩岸上冒烟
-bool ventOK(vec2 vp) {
+float ventW(vec2 vp) {                                  // 平滑权重：图标移动时烟/坑口渐隐渐现，不突变
   float dv = landD(vp);
-  return dv < -12.0 && dv > -80.0 && field(vp) > 34.0;
+  return ss(-6.0, -14.0, dv) * ss(-90.0, -70.0, dv) * ss(24.0, 40.0, field(vp));
 }
+bool ventOK(vec2 vp) { return ventW(vp) > 0.5; }
 
 // 玄武岩：绳状熔岩纹 + 玻璃质亮斑 + Voronoi 细裂纹 + 碎石
 vec3 rockAlb(vec2 p, float d) {
@@ -186,7 +190,7 @@ vec3 live(vec2 p, vec4 b) {
   rock += vec3(0.55, 0.6, 0.7) * sheen * mix(0.18, 0.0, night);
   rock += GLOW * sheen * spill * mix(0.1, 0.8, night);
   float cr = ss(0.022, 0.012, lum);                        // 细裂缝深处的暗红微光
-  rock += vec3(1.0, 0.38, 0.08) * cr * HEAT * mix(0.3, 1.1, night) * (0.7 + 0.5 * flick);
+  rock += vec3(1.0, 0.38, 0.08) * cr * HEAT * mix(0.3, 1.1, night) * (0.7 + 0.5 * flick) * (0.8 + 0.2 * sin(T * 0.7 + N(p, 260.0).g * 14.0));   // 裂缝微光缓缓呼吸
   rock += vec3(0.02, 0.026, 0.042) * night * (0.5 + 4.0 * lum);   // 月光底光，夜里地形不全黑
   vec3 col = rock;
 
@@ -200,7 +204,8 @@ vec3 live(vec2 p, vec4 b) {
     vec2 uvp = p - FW * T + wv * 0.4;                    // 板块（稍慢，与熔流有相对漂移）
     float m = N(uvm, 800.0).r;
     float vein = pow(1.0 - abs(N(uvm + 17.0, 420.0).g * 2.0 - 1.0), 10.0);
-    float hot = (0.38 + 0.3 * core + 0.25 * m + vein * (0.15 + 0.3 * core)) * mix(0.72, 1.0, ss(0.0, 14.0, dd));
+    float cwk = curNear(p, 95.0) * (0.35 + 0.65 * clamp(length(uCur.zw) / 600.0, 0.0, 1.0));
+    float hot = (0.38 + 0.3 * core + 0.4 * cwk + 0.25 * m + vein * (0.15 + 0.3 * core)) * mix(0.72, 1.0, ss(0.0, 14.0, dd));
     hot *= 0.92 + 0.16 * N(p + vec2(T * 3.0, 0.0), 240.0).a;
     vec3 molten = lavaRamp(hot * HEAT);
 
@@ -218,7 +223,7 @@ vec3 live(vec2 p, vec4 b) {
     float edgePx = (F2 - F1) * 90.0 * 0.7;
     float on = step(hid, 0.08 + 0.6 * CRUST);
     float sw = mix(3.0, 12.0, core) * (0.7 + 0.6 * (0.5 + 0.5 * sin(T * 0.25 + hid * 40.0)));
-    float plate = on * ss(sw, sw + 1.6, edgePx);
+    float plate = on * ss(sw, sw + 2.6, edgePx);
     float rimP = on * (1.0 - ss(sw, sw + 9.0, edgePx));
     vec3 crust = mix(vec3(0.11, 0.095, 0.09), vec3(0.03, 0.026, 0.028), night) * (0.65 + 0.7 * N(uvp, 300.0).r);
     crust *= 0.7 + 0.3 * ss(sw + 1.6, sw + 14.0, edgePx);
@@ -244,10 +249,11 @@ vec3 live(vec2 p, vec4 b) {
         vec2 ctr = (c + 0.2 + 0.6 * vec2(hash2(c + 1.7), hash2(c + 3.9))) * 70.0;
         float r = length(bp - ctr);
         float u = bt / 1.2;
-        float R = 3.0 + 9.0 * u;
+        float R = 3.0 + 9.0 * (1.0 - (1.0 - u) * (1.0 - u));
         float t = (r - R) / 1.6;
-        float ring = exp(-t * t) * (1.0 - u);
-        float disc = ss(R, R * 0.2, r) * (1.0 - u);
+        float env = ss(0.0, 0.15, u) * (1.0 - u * u);                // 气泡先缓缓鼓起再柔和散开
+        float ring = exp(-t * t) * env;
+        float disc = ss(R, R * 0.2, r) * env;
         lava += vec3(1.0, 0.7, 0.25) * (ring * 0.8 + disc * 0.3) * bm * mix(0.7, 1.2, night) * HEAT;
       }
     }
@@ -266,6 +272,7 @@ vec3 live(vec2 p, vec4 b) {
   col = mix(col, vec3(0.6, 0.58, 0.58), 0.035 * HAZE * (1.0 - night));
 
   // 细烟缕：从岸边岩缝里斜着飘出
+  float steamD = 0.0;
   {
     vec2 wd = normalize(vec2(0.75, -0.65)), wq = vec2(-wd.y, wd.x);
     vec2 c0 = floor(p / GV);
@@ -275,17 +282,65 @@ vec3 live(vec2 p, vec4 b) {
       vec2 q = p - vp;
       float s = dot(q, wd), cx = dot(q, wq);
       if (s < -16.0 || s > 170.0 || abs(cx) > 12.0 + 0.3 * s) continue;
-      if (!ventOK(vp)) continue;
+      float vw = ventW(vp);
+      if (vw < 0.01) continue;
       float hv = hash2(c + 5.5);
       vec2 qq = q - wd * T * 18.0 + hv * 300.0;
       float n = 0.6 * N(qq, 1500.0).r + 0.4 * N(qq * 2.1, 900.0).g;
       float w = 2.5 + 0.14 * max(s, 0.0);
       float core = exp(-cx * cx / (w * w));
-      float dens = core * ss(-16.0, 6.0, s) * ss(170.0, 50.0, s) * ss(0.42, 0.8, n + 0.3 * core);
-      float src = exp(-dot(q, q) / 70.0) * (0.75 + 0.5 * sin(T * 3.0 + hv * 40.0));
+      float dens = core * ss(-16.0, 6.0, s) * ss(170.0, 50.0, s) * ss(0.36, 0.84, n + 0.3 * core) * vw;
+      float src = exp(-dot(q, q) / 70.0) * (0.8 + 0.2 * sin(T * 1.6 + hv * 40.0)) * vw;
       vec3 stc = mix(vec3(0.82, 0.8, 0.78), mix(vec3(0.1, 0.09, 0.1), vec3(0.9, 0.4, 0.15), clamp(src * 1.4 + 0.1, 0.0, 1.0) * 0.8), night);
+      steamD = max(steamD, dens);
       col = mix(col, stc, dens * mix(0.5, 0.4, night));
       col += GLOW * src * mix(0.4, 1.2, night) * HEAT;
+    }
+  }
+
+  // 图标岛边的细小蒸汽：从玄武岩边缘的裂缝里一缕缕升起，被热浪扭动；偶尔一粒余烬落在岩石上，慢慢暗下去
+  if (fl > 4.0 && fl < 150.0) {
+    vec2 c0 = floor(p / 46.0);
+    for (int j = 0; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 c = c0 + vec2(float(i), float(j));
+      float h = hash2(c + uSeed + 201.0);
+      if (h > 0.16) continue;
+      vec2 o = (c + 0.2 + 0.6 * vec2(hash2(c + 202.0), hash2(c + 203.0))) * 46.0;
+      vec2 rel = p - o;
+      if (rel.y > 6.0 || rel.y < -50.0 || abs(rel.x) > 18.0) continue;
+      float dd = (stat(o).a - 0.5) * 128.0;
+      float ww = ss(-3.0, -8.0, dd) * ss(-24.0, -14.0, dd) * ss(8.0, 22.0, field(o)) * ss(150.0, 100.0, field(o));
+      if (ww < 0.01) continue;
+      float ph = fract(T / (3.5 + 2.0 * h) + h * 11.0);
+      float rise = -rel.y / 46.0;
+      float x = rel.x - sin(rise * 7.0 + T * 0.9 + h * 30.0) * (1.0 + 4.0 * rise) - 1.5 * rise * 8.0;
+      float w = 1.1 + 4.0 * rise;
+      float a = exp(-x * x / (w * w)) * ss(0.0, 0.12, rise) * ss(1.0, 0.35, rise) * ss(0.0, 0.2, ph) * ss(1.0, 0.7, ph)
+              * (0.5 + 0.5 * N(rel * 1.4 + vec2(0.0, T * 12.0) + h * 80.0, 90.0).r);
+      a *= ww;
+      steamD = max(steamD, a);
+      vec3 stc = mix(vec3(0.8, 0.78, 0.76), mix(vec3(0.12, 0.1, 0.1), vec3(0.95, 0.4, 0.15), 0.35 * exp(-rise * 4.0)), night);
+      col = mix(col, stc, a * mix(0.26, 0.3, night));
+    }
+    vec2 e0 = floor(p / 80.0);
+    {
+      float h = hash2(e0 + uSeed + 211.0);
+      float per = 8.0 + 4.0 * h, tt = T / per + h * 9.0, n = floor(tt), ph = tt - n;
+      if (h < 0.3) {
+        vec2 o = (e0 + 0.3 + 0.4 * vec2(hash2(e0 + vec2(n, 212.0)), hash2(e0 + vec2(213.0, n)))) * 80.0;
+        vec2 d = p - o;
+        if (dot(d, d) < 256.0) {
+          float dd = (stat(o).a - 0.5) * 128.0;
+          float ww = ss(-4.0, -10.0, dd) * ss(8.0, 22.0, field(o)) * ss(150.0, 100.0, field(o));
+          float fall = ss(0.0, 0.14, ph);                                    // 先落下
+          vec2 pos = o + vec2(sin(ph * 12.0) * 1.5 * (1.0 - fall), -14.0 * (1.0 - fall) * (1.0 - fall));
+          vec2 d2 = p - pos;
+          float heat = exp(-max(ph - 0.14, 0.0) * 4.5) * ss(0.0, 0.03, ph) * ss(1.0, 0.9, ph);
+          vec3 ec = mix(vec3(0.35, 0.05, 0.02), vec3(1.0, 0.6, 0.2), heat);
+          float r2 = dot(d2, d2);
+          col += ec * (ss(1.6, 0.4, sqrt(r2)) * 1.0 + exp(-r2 / 10.0) * 0.25) * (0.3 + 0.9 * heat) * ww * mix(0.7, 1.3, night);
+        }
+      }
     }
   }
 
@@ -301,13 +356,14 @@ vec3 live(vec2 p, vec4 b) {
       float age = ph * life;
       vec2 org = (c + vec2(hash2(c + 1.1), hash2(c + 2.3))) * 110.0;
       vec2 pos = org + vec2(9.0 * age + sin(age * 1.7 + h * 30.0) * 6.0, -17.0 * age);
+      pos += curPush(pos, 110.0) * 16.0 * (0.4 + 0.6 * clamp(length(uCur.zw) / 600.0, 0.0, 1.0));   // 火星被光标吹散
       float dist = length(p - pos);
       if (dist > 6.0) continue;
       if (landD(org) < 4.0) continue;                    // 起点不在岩浆上（含实时图标场）就不画
-      float a = ss(0.0, 0.1, ph) * ss(1.0, 0.5, ph) * (0.6 + 0.4 * sin(age * 30.0 + h * 50.0));
+      float a = ss(0.0, 0.1, ph) * ss(1.0, 0.5, ph) * (0.75 + 0.25 * sin(age * 8.0 + h * 50.0));
       float sz = 0.8 + 0.9 * hash2(c + 8.8);
       vec3 ec = mix(vec3(1.0, 0.78, 0.35), vec3(1.0, 0.25, 0.05), ph);
-      col += ec * (ss(sz, sz * 0.3, dist) * 1.6 + exp(-dist * dist / (sz * sz * 6.0)) * 0.4) * a * mix(0.55, 1.5, night);
+      col += ec * (ss(sz, sz * 0.3, dist) * 1.6 + exp(-dist * dist / (sz * sz * 6.0)) * (0.4 + 1.2 * steamD)) * a * mix(0.55, 1.5, night) * (1.0 + 0.6 * steamD);   // 穿过蒸汽时被映亮、晕开
     }
   }
 

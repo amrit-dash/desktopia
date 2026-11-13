@@ -15,9 +15,11 @@
 const SS = 112, AP = SS * 3, LANE = 5, BOXH = 17, STOPD = 26;
 
 window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['河面水波', 'River ripples', '光标划过河面时荡开的波纹', 'Rings spread across the river as the cursor moves'], life: ['行人避让', 'Pedestrians step aside', '公园里的行人躲开光标', 'Park pedestrians step away from the cursor'] },
   weather: true,                 // 通用天气叠加：实时天气 / 晨昏（scape-core.js）
   bg: '#4a4d55',
-  defaults: { sigma: 70, warp: 34, traffic: 1, tower: 1, green: 1, river: 34, glow: 1 },
+  defaults: { sigma: 70, warp: 34, traffic: 1, tower: 1, green: 1, river: 34, glow: 1, cursor: 1 },
   uni: ['traffic', 'tower', 'green', 'river', 'glow', '_ox', '_oy', 'sigma'],
   fieldKeys: [],
   glsl: `
@@ -572,6 +574,13 @@ void carQ(inout vec3 col, inout vec3 em, vec2 q, vec2 sunL, vec2 hs, float v, fl
   }
 }
 
+// 车流的"时间扭曲"：沿路的坐标 u(x) 在每个路口附近被拉伸 → 车在 u 里匀速走，实际在路口前慢下来（刹车）、过了路口再加速，路口处车也挤得更近
+float cwarp(float x, float o0) { return x * 1.25 + S * 0.03979 * sin(6.2832 * (x - o0) / S); }
+float cunwarp(float u, float o0) {
+  float x = u / 1.25;
+  for (int i = 0; i < 3; i++) { float th = 6.2832 * (x - o0) / S; x -= (x * 1.25 + S * 0.03979 * sin(th) - u) / (1.25 + 0.25 * cos(th)); }
+  return x;
+}
 // 小街 / 大道外侧车道的程序化车流：每条车道一个“移动格子”，每格最多一辆车，车速在车道内整体缓慢起伏
 void traffic(inout vec3 col, inout vec3 em, vec2 p, float fadeF) {
   vec2 g = (p - OR()) / S;
@@ -597,22 +606,25 @@ void traffic(inout vec3 col, inout vec3 em, vec2 p, float fadeF) {
       float key0 = lineId * 2.0 + float(s2) + axH * 71.0;
       float spd = (ave ? 30.0 : 21.0) + 11.0 * hh(vec2(key0, 3.0), 40.0);
       float CLN = ave ? 36.0 : 30.0;
-      float adv = spd * uTime + 12.0 * sin(uTime * 0.45 + key0 * 1.7);
-      float w = (along - sg * adv) / CLN;
+      float o0 = ax == 0 ? OR().y : OR().x;
+      float adv = spd * 1.25 * uTime + 12.0 * sin(uTime * 0.45 + key0 * 1.7);
+      float w = (cwarp(along, o0) - sg * adv) / CLN;
       float c0 = floor(w);
       vec2 dirW = ax == 1 ? vec2(sg, 0.0) : vec2(0.0, sg);
       vec2 sunL = vec2(dot(SUN, dirW), dot(SUN, vec2(-dirW.y, dirW.x)));
       for (int k = -1; k <= 1; k++) {
         float cI = c0 + float(k);
         vec2 key = vec2(cI, key0);
-        if (hh(key, 41.0) > dens) continue;
+        float hv = hh(key, 41.0);
+        if (hv > dens) continue;
+        float ca = ss(dens, dens - 0.06, hv);                // 车流密度变化（夜里、设置）时车一辆辆淡入淡出
         float len = hh(key, 43.0) < 0.10 ? 8.0 : 5.4;
-        float cu = (cI + 0.5) * CLN + (hh(key, 42.0) - 0.5) * (CLN - 2.0 * len - 4.0) + sg * adv;
+        float cu = cunwarp((cI + 0.5) * CLN + (hh(key, 42.0) - 0.5) * (CLN - 2.0 * len - 4.0) * 0.75 + sg * adv, o0);
         float qx = (along - cu) * sg;
         float qy = ax == 1 ? dv * sg : -dv * sg;
         float vr = hh(key, 44.0);
         float cv = vr < 0.07 ? 7.0 : floor(vr * 6.0);
-        carQ(col, em, vec2(qx, qy), sunL, vec2(len, 2.5), cv, fadeF, 0.0);
+        carQ(col, em, vec2(qx, qy), sunL, vec2(len, 2.5), cv, fadeF * ca, 0.0);
       }
     }
   }
@@ -671,6 +683,11 @@ vec3 parkLamps(vec2 p) {
   }
   return acc;
 }
+// 信号灯颜色：绿(0~10) → 黄(10~12) → 红(12~24)，换灯时 0.3 秒渐变
+vec3 sigCol(float ph) {
+  float a = ss(0.0, 0.3, ph) * (1.0 - ss(10.0, 10.3, ph)), b = ss(10.0, 10.3, ph) * (1.0 - ss(12.0, 12.3, ph));
+  return vec3(1.0, 0.15, 0.1) * (1.0 - a - b) + vec3(0.2, 1.0, 0.4) * a + vec3(1.0, 0.8, 0.1) * b;
+}
 // 大道路口红绿灯
 void signals(inout vec3 col, inout vec3 em, vec2 p) {
   vec2 g = (p - OR()) / S;
@@ -680,8 +697,7 @@ void signals(inout vec3 col, inout vec3 em, vec2 p) {
   if (abs(dd.x) > 30.0 || abs(dd.y) > 30.0) return;
   float ni = li.x / 3.0, nj = li.y / 3.0;
   float ph = mod(uTime + mod(ni * 7.0 + nj * 13.0, 5.0) * 4.8, 24.0);
-  vec3 cH = ph < 10.0 ? vec3(0.2, 1.0, 0.4) : (ph < 12.0 ? vec3(1.0, 0.8, 0.1) : vec3(1.0, 0.15, 0.1));
-  vec3 cV = ph < 12.0 ? vec3(1.0, 0.15, 0.1) : (ph < 22.0 ? vec3(0.2, 1.0, 0.4) : vec3(1.0, 0.8, 0.1));
+  vec3 cH = sigCol(ph), cV = sigCol(mod(ph + 12.0, 24.0));
   for (int s = 0; s < 4; s++) {
     float sx = (s == 0 || s == 1) ? -1.0 : 1.0;
     float sy = (s == 0 || s == 2) ? -1.0 : 1.0;
@@ -748,6 +764,10 @@ vec3 live(vec2 p, vec4 b) {
     float r1 = N(p + w1, 46.0).r, r2 = N(p - vec2(w1.y, -w1.x), 28.0).g;
     float wv = r1 * 0.55 + r2 * 0.45;
     col += (wv - 0.5) * 0.12;
+    if (uRipN > 0) {                                        // 光标划过河面：水环和高光
+      float rp = curRipple(p);
+      if (abs(rp) > 0.003) { vec2 rgd = curRippleGrad(p); col += vec3(0.7, 0.85, 0.95) * (rp * 0.06 + (-rgd.x * 0.5 - rgd.y * 0.7) * 0.03) * (1.0 - night * 0.5); }
+    }
     col += vec3(0.8, 0.9, 1.0) * pow(clamp((wv - 0.58) * 4.0, 0.0, 1.0), 2.0) * 0.30 * (1.0 - night);
     if (uP[3] >= 6.0) { boat(col, em, p, 0.0); boat(col, em, p, 1.0); }
   }
@@ -761,17 +781,19 @@ vec3 live(vec2 p, vec4 b) {
   // 行人：公园里每 40px 一格，一格一个，沿 Lissajous 小路线慢慢逛
   if (inPark && f > PF() - 2.0 && f < 20.0) {
     vec2 c = floor(p / 40.0);
-    if (hh(c, 60.0) < 0.30 * (1.0 - 0.55 * night)) {
+    float pthr = 0.30 * (1.0 - 0.55 * night), pa = ss(pthr, pthr - 0.05, hh(c, 60.0));   // 夜里行人慢慢变少，不是某个值上突然消失
+    if (pa > 0.0) {
       vec2 base = (c + 0.5) * 40.0;
       float fb = field(base);
       if (fb > PF() - 2.0 && fb < 18.0) {
         float ph1 = hh(c, 61.0) * 6.28, ph2 = hh(c, 62.0) * 6.28;
         vec2 pos = base + 9.0 * vec2(sin(uTime * (0.45 + 0.2 * hh(c, 63.0)) + ph1), cos(uTime * (0.38 + 0.2 * hh(c, 64.0)) + ph2));
+        if (uCurL > 0.01) { vec2 pd = base - uCur.xy; float pl = length(pd); pos += uCurL * pd / max(pl, 1.0) * exp(-pl * pl / 4900.0) * 7.0 * clamp(length(uCur.zw) / 400.0, 0.15, 1.0); }   // 行人躲开光标（不超出自己的格子）
         float d = length(p - pos);
         float dsh = length(p - pos - SUN * 1.1);
-        col *= 1.0 - 0.45 * ss(1.3, 0.4, dsh) * (1.0 - night);
+        col *= 1.0 - 0.45 * ss(1.3, 0.4, dsh) * (1.0 - night) * pa;
         vec3 shirt = hueCol(floor(hh(c, 65.0) * 6.0)) * 0.8 + 0.1;
-        col = mix(col, shirt, ss(1.2, 0.5, d));
+        col = mix(col, shirt, ss(1.2, 0.5, d) * pa);
       }
     }
   }
@@ -815,7 +837,7 @@ vec3 live(vec2 p, vec4 b) {
     if (code == 6) {
       float ph = float(pay / 16);
       float fall = float(pay - (pay / 16) * 16) / 15.0;
-      float bl = 0.12 + 0.88 * pow(0.5 + 0.5 * sin(uTime * 2.6 + ph * 3.14159), 6.0);
+      float bl = 0.14 + 0.86 * pow(0.5 + 0.5 * sin(uTime * 1.7 + ph * 3.14159), 3.0);   // 柔和地明暗
       em += vec3(1.0, 0.12, 0.06) * fall * fall * bl * 1.8;
     }
     // 路灯 / 公园灯
@@ -1006,8 +1028,8 @@ vec3 live(vec2 p, vec4 b) {
     return FB && curS(Math.min(Math.max(x, 0), W), Math.min(Math.max(y, 0), H)) < 24;
   },
   drive(c, dt, t) {
-    if (c.dying) { c.fade -= dt * 1.6; if (c.fade <= 0) c.active = false; return; }
-    c.fade = Math.min(1, c.fade + dt * 1.2);
+    if (c.dying) { c.fade -= dt * 0.9; if (c.fade <= 0) c.active = false; return; }
+    c.fade = Math.min(1, c.fade + dt * 0.8);
     let vt = c.vmax;
     const hx = Math.cos(c.a), hy = Math.sin(c.a);
     for (const o of this.cars) {                         // 前车 / 路口里拦路的车
@@ -1033,7 +1055,10 @@ vec3 live(vec2 p, vec4 b) {
       // 到路口：选方向
       if (dn <= BOXH + 0.5) this.startTurn(c, nodeS, ni, nj);
     } else vt = Math.min(vt, c.turn.slow);
-    c.v += Math.max(-110 * dt, Math.min(38 * dt, vt - c.v));
+    // 加速度也缓动（有 jerk 限制）：油门 / 刹车慢慢加上去，不是一下子顶满
+    const aw = Math.max(-80, Math.min(30, (vt - c.v) * 3.2));
+    c.acc = (c.acc || 0) + (aw - (c.acc || 0)) * Math.min(1, dt * 5);
+    c.v = Math.max(0, c.v + c.acc * dt);
     if (c.v < 0.5 && !red && c.dwell <= 0) { c.still += dt; if (c.still > 16) c.dying = true; } else c.still = 0;
     if (c.turn) {
       c.turn.u += c.v * dt / c.turn.len;

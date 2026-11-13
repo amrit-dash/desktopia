@@ -12,11 +12,17 @@
 <script>
 window.SCAPE = {
   bg: '#4fb6cf',
-  defaults: { sigma: 60, warp: 30, fish: 1, kelp: 0.6, bubbles: 0.6 },
+  cursor: true,
+  cursorFx: { ripple: ['气泡轨迹', 'Bubble trail', '光标快速划过时身后冒出一串气泡', 'A short stream of bubbles follows fast cursor motion'], push: ['海带摇摆', 'Kelp sway', '光标划过时海带被水流带着摆动', 'Kelp sways with the cursor as it sweeps past'], life: ['鱼的反应', 'Fish reactions', '光标静止时鱼好奇靠近，快速划过时鱼躲开', 'Fish come curious to a resting cursor and dart away from fast motion'] },
+  defaults: { sigma: 60, warp: 30, fish: 1, kelp: 0.6, bubbles: 0.6, cursor: 1 },
   uni: ['kelp', 'bubbles'],
   glsl: `
 #define KELP uP[0]
 #define BUBBLES uP[1]
+// 对象的 w：整数部分是种类，小数部分塞 15 位：可见度 6 位、转身宽度 5 位、个体编号 4 位（编号固定，不随数组顺序变）
+float gYaw = 1.0;
+float codeOf(float w) { return floor(fract(w) / 0.99 * 32768.0); }
+float visOf(float w) { return mod(codeOf(w), 64.0) / 63.0; }
 float floorY(float x) { return uRes.y - uSafe.z - 46.0 + 10.0 * sin(x * 0.006 + uSeed) + 8.0 * (N(vec2(x, 0.0), 500.0).r - 0.5); }
 vec3 waterCol(vec2 p) {
   float t = p.y / uRes.y;
@@ -360,6 +366,7 @@ vec3 reef(vec2 p, vec3 col, vec4 ob, float idx, float type, float vis, inout flo
   // 局部坐标 + 脊柱波：相位 = 游过的路程 + 时间（悬停时也有小幅摆动），振幅随 burst 变化
   vec2 q = rot(d0, -ob.z);
   if (cos(ob.z) < 0.0) q.y = -q.y;
+  q.x /= gYaw;                                         // 转身时侧面变窄
   vec2 dir = vec2(cos(ob.z), sin(ob.z));
   float burst = ss(-0.3, 0.5, sin(uTime * 0.37 + sd * 40.0));
   float ph = dot(ob.xy, dir) * 5.0 / L + uTime * 2.4 + sd * 6.28;
@@ -518,16 +525,19 @@ vec3 shadowOf(vec2 p, vec3 col, vec4 ob) {
   float sz = type < 0.5 ? 20.0 : type < 1.5 ? 26.0 : type < 2.5 ? 16.0 : type < 3.5 ? 9.0 : type < 4.5 ? 18.0 : 12.0;
   vec2 sc = vec2((p.x - ob.x) / sz, (p.y - fy - 14.0) / (sz * 0.28));
   float k = exp(-dot(sc, sc)) * (1.0 - clamp(gap / 90.0, 0.0, 1.0));
-  return col * (1.0 - 0.30 * k * fract(ob.w) / 0.99);
+  return col * (1.0 - 0.30 * k * visOf(ob.w));
 }
 vec3 fish(vec2 p, vec3 col, vec4 ob, float idx, inout float glow) {
-  float type = floor(ob.w), vis = fract(ob.w) / 0.99;
-  if (type < 4.5 || type > 7.5 || (type > 5.5 && type < 6.5)) return reef(p, col, ob, idx, type, vis, glow);
+  float type = floor(ob.w), cd = codeOf(ob.w), vis = mod(cd, 64.0) / 63.0;
+  gYaw = max(mod(floor(cd / 64.0), 32.0) / 31.0, 0.12);
+  float fid = floor(cd / 2048.0);
+  if (vis <= 0.0) return col;
+  if (type < 4.5 || type > 7.5 || (type > 5.5 && type < 6.5)) return reef(p, col, ob, fid, type, vis, glow);
   vec2 d0 = p - ob.xy;
   if (dot(d0, d0) > 70.0 * 70.0) return col;
   if (type < 5.5) {                                  // 发光水母
     vec2 q = p - ob.xy;
-    float pulse = 0.5 + 0.5 * sin(uTime * 1.8 + ob.x * 0.02);
+    float pulse = 0.5 + 0.5 * sin(uTime * 1.8 + fid * 1.7);
     float bw = 16.0 * (0.85 + 0.15 * pulse), bh = 12.0 * (1.1 - 0.2 * pulse);
     float bell = max(length(vec2(q.x / bw, q.y / bh)) - 1.0, q.y / bh - 0.25);
     float ten = 1e9;
@@ -538,7 +548,7 @@ vec3 fish(vec2 p, vec3 col, vec4 ob, float idx, inout float glow) {
       ten = min(ten, length(vec2(q.x - x, q.y - yy)));
     }
     vec3 c = vec3(0.95, 0.55, 0.95);
-    float a = ss(0.05, -0.05, bell) * (0.55 + 0.35 * ss(0.0, -1.0, bell)) + (1.0 - ss(0.5, 1.4, ten)) * 0.5;
+    float a = ss(0.14, -0.1, bell) * (0.55 + 0.35 * ss(0.0, -1.0, bell)) + (1.0 - ss(0.5, 1.6, ten)) * 0.5;
     glow += (exp(-dot(q, q) / 500.0) * 0.6 + a * 0.4) * vis;
     return mix(col, c, a * vis);
   } else {                                           // 栉水母：彩虹色的光带在身上流动
@@ -546,7 +556,7 @@ vec3 fish(vec2 p, vec3 col, vec4 ob, float idx, inout float glow) {
     float d = length(q * vec2(1.0 / 8.0, 1.0 / 13.0)) - 1.0;
     float rows = abs(fract(q.x / 5.0) - 0.5);
     vec3 rb = 0.5 + 0.5 * cos(6.2832 * (q.y * 0.05 - uTime * 0.8 + vec3(0.0, 0.33, 0.67)));
-    float a = ss(0.1, -0.1, d) * 0.35 + ss(0.15, 0.05, rows) * ss(0.1, -0.1, d) * 0.8;
+    float a = ss(0.18, -0.12, d) * 0.35 + ss(0.18, 0.04, rows) * ss(0.12, -0.12, d) * 0.8;
     glow += exp(-dot(q, q) / 300.0) * 0.3 * vis;
     return mix(col, rb, a * vis);
   }
@@ -575,10 +585,12 @@ vec3 live(vec2 p, vec4 b) {
       float rel = (fy - p.y) / hgt;
       if (rel < 0.0 || rel > 1.0) continue;
       float x = x0 + sin(p.y * 0.025 + uTime * 1.1 + c) * 14.0 * rel + sin(uTime * 0.7 + c * 3.0) * 10.0 * rel * rel;
+      { vec2 kd = vec2(x0, fy - 80.0) - uCur.xy; x += clamp(uCur.z * 0.03, -16.0, 16.0) * uCurA * exp(-dot(kd, kd) / 40000.0) * rel; }   // 光标划过时海带被带着摆
       float w = 5.0 * (1.0 - rel * 0.6);
       float leaf = ss(w + 1.0, w - 1.0, abs(p.x - x));
       vec3 kc = mix(vec3(0.22, 0.55, 0.25), vec3(0.45, 0.72, 0.30), hash2(vec2(c, 8.0))) * (0.8 + 0.2 * sin(p.y * 0.3));
-      col = mix(col, kc, leaf * 0.95);
+      kc *= 1.0 - 0.22 * ss(w * 0.35, w, abs(p.x - x)) + 0.1 * ss(w * 0.3, 0.0, abs(p.x - x));   // 叶脉亮、叶缘暗
+      col = mix(col, kc, leaf * 0.9);
     }
   }
   // 气泡
@@ -592,7 +604,24 @@ vec3 live(vec2 p, vec4 b) {
         float r = 2.0 + 3.0 * hash2(vec2(cx, float(k))) + ph * 2.0;
         vec2 bp = vec2(x0 + sin(ph * 30.0 + float(k)) * 6.0, y);
         float d = length(p - bp) - r;
-        col = mix(col, vec3(0.9, 1.0, 1.0), (1.0 - ss(0.0, 1.0, abs(d))) * 0.7 + ss(1.2, 0.0, length(p - bp + vec2(r * 0.4))) * 0.5);
+        float bf = ss(0.0, 0.07, ph) * ss(1.0, 0.7, ph) * ss(floorY(x0) - 6.0, floorY(x0) - 30.0, p.y);   // 出口处淡入、升高后慢慢淡出
+        col = mix(col, vec3(0.9, 1.0, 1.0), ((1.0 - ss(0.0, 1.2, abs(d))) * 0.6 + ss(1.2, 0.0, length(p - bp + vec2(r * 0.4))) * 0.45) * bf);
+      }
+    }
+  }
+  // 光标快速划过：身后冒出一小串气泡，慢慢上浮淡出
+  if (uRipN > 0 && wm > 0.5) {
+    for (int i = 0; i < 8; i++) {
+      if (i >= uRipN) break;
+      vec4 r = uRip[i];
+      if (abs(p.x - r.x) > 30.0 || p.y > r.y + 14.0 || p.y < r.y - 150.0) continue;
+      for (int k = 0; k < 2; k++) {
+        float hk = hash2(vec2(float(i) * 3.0 + float(k), floor(r.x * 0.1)));
+        vec2 bp = r.xy + vec2((hk - 0.5) * 16.0 + sin(r.z * 3.0 + hk * 9.0) * 3.0, -r.z * (18.0 + 22.0 * hk));
+        float br = 1.0 + 1.5 * hk;
+        float d = length(p - bp) - br;
+        float a = min(r.w, 1.0) * 0.75 * exp(-r.z * 0.9) * ss(0.0, 0.3, r.z);
+        col = mix(col, vec3(0.9, 1.0, 1.0), ((1.0 - ss(0.0, 1.2, abs(d))) * 0.6 + ss(1.0, 0.0, length(p - bp + vec2(br * 0.4))) * 0.4) * a);
       }
     }
   }
@@ -632,7 +661,7 @@ vec3 live(vec2 p, vec4 b) {
     float ts = mix(1.0, 0.45, n);
     float c1 = N(p + vec2(uTime * 7.0, uTime * 4.0) * ts, 120.0).r;
     float c2 = N(p - vec2(uTime * 5.0, -uTime * 6.0) * ts, 85.0).g;
-    cr = 1.0 - clamp(abs(c1 - c2) * 9.0, 0.0, 1.0);
+    cr = 1.0 - clamp(abs(c1 - c2) * 6.0, 0.0, 1.0);
     cr *= cr;
     float lm = dot(col, vec3(0.3, 0.59, 0.11));
     col += vec3(1.0, 0.96, 0.78) * cr * 0.15 * (1.0 - 0.5 * p.y / uRes.y) * (0.45 + 1.4 * lm) * (1.0 - n);
@@ -666,21 +695,132 @@ vec3 live(vec2 p, vec4 b) {
 `,
   init() {
     const f = () => P.fish;
+    // 全部 mode:'any'；白天 / 夜晚的出场由 step() 按夜色连续交叉淡入淡出
     this.life = makeLife([
       { type: 0, n: () => 2 * f(), speed: 30, turn: 1.6, mode: 'any', avoid: 36, sideView: true, lostAt: 6 },
-      { type: 1, n: () => 2 * f(), speed: 40, turn: 1.2, mode: 'day', avoid: 44, sideView: true, lostAt: 10 },
-      { type: 2, n: () => 2 * f(), speed: 22, turn: 0.9, mode: 'day', avoid: 40, sideView: true, lostAt: 10 },
-      { type: 3, n: () => 14 * f(), speed: 42, turn: 2.4, mode: 'day', avoid: 36, sideView: true, flock: true, groups: 2, flockR: 80, sepR: 14, lostAt: 4 },
-      { type: 4, n: () => 1 * f(), speed: 14, turn: 0.8, mode: 'day', avoid: 40, sideView: true, lostAt: 8 },
-      { type: 5, n: () => 4 * f(), speed: 8, turn: 0.4, mode: 'night', avoid: 40, wander: 0.5, lostAt: 14 },
-      { type: 6, n: () => 12 * f(), speed: 26, turn: 2.0, mode: 'night', avoid: 40, sideView: true, flock: true, groups: 2, flockR: 90, sepR: 16, lostAt: 4 },
-      { type: 7, n: () => 3 * f(), speed: 10, turn: 0.5, mode: 'night', avoid: 30, lostAt: 10 },
-      { type: 8, n: () => 3 * f(), speed: 12, turn: 0.9, mode: 'night', avoid: 46, sideView: true, lostAt: 10 },
+      { type: 1, n: () => 2 * f(), speed: 40, turn: 1.2, mode: 'any', avoid: 44, sideView: true, lostAt: 10 },
+      { type: 2, n: () => 2 * f(), speed: 22, turn: 0.9, mode: 'any', avoid: 40, sideView: true, lostAt: 10 },
+      { type: 3, n: () => 14 * f(), speed: 42, turn: 2.4, mode: 'any', avoid: 36, sideView: true, flock: true, groups: 2, flockR: 80, sepR: 14, lostAt: 4 },
+      { type: 4, n: () => 1 * f(), speed: 14, turn: 0.8, mode: 'any', avoid: 40, sideView: true, lostAt: 8 },
+      { type: 5, n: () => 4 * f(), speed: 8, turn: 0.4, mode: 'any', avoid: 40, wander: 0.5, lostAt: 14 },
+      { type: 6, n: () => 12 * f(), speed: 26, turn: 2.0, mode: 'any', avoid: 40, sideView: true, flock: true, groups: 2, flockR: 90, sepR: 16, lostAt: 4 },
+      { type: 7, n: () => 3 * f(), speed: 10, turn: 0.5, mode: 'any', avoid: 30, lostAt: 10 },
+      { type: 8, n: () => 3 * f(), speed: 12, turn: 0.9, mode: 'any', avoid: 46, sideView: true, lostAt: 10 },
     ]);
   },
   onResize() { this.life.reset(); },
   objects: [],
-  step(dt, t) { this.life.step(dt, t); this.objects = this.life.objects(); },
+  // 侧视动物转身：先变窄（像绕竖轴转），最窄时翻转朝向，再变宽
+  startFlip(g, dur) { if (g.fu >= 0) return; g.fu = 0; g.fT = dur; g.fdone = false; g.fcd = 2.5; },
+  objs() {
+    const out = [];
+    for (const g of this.life.agents) {
+      const vq = Math.round(Math.min(1, g.e || 0) * 63);
+      if (vq <= 0) continue;
+      const ha = g.ha === undefined ? g.a : g.ha;
+      const yq = Math.round(Math.min(1, g.fx === undefined ? 1 : g.fx) * 31);
+      const id = (g.idx | 0) % 16;
+      out.push([g.x, g.y, Math.atan2(Math.sin(ha), Math.cos(ha)), g.sp.type + 0.99 * (vq + 64 * yq + 2048 * id + 0.5) / 32768, g.e]);
+    }
+    out.sort((p, q) => q[4] - p[4]);
+    return out.slice(0, 48).map(o => o.slice(0, 4));
+  },
+  step(dt, t) {
+    const L = this.life, ag = L.agents;
+    const adiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    const sst = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+    const night = typeof nightNow === 'number' ? nightNow : 0;
+    for (const g of ag) { g.x0 = g.x; g.y0 = g.y; }
+    L.step(dt, t);
+    for (const g of ag) if (g.x0 === undefined || !Number.isFinite(g.x0)) { g.x0 = g.x; g.y0 = g.y; }
+    // 昼夜物种按夜色连续交叉淡入淡出，鱼群按编号错开
+    for (const g of ag) {
+      const ty = g.sp.type;
+      let b = ty === 0 ? 1 : ty <= 4 ? 1 - sst(0.25, 0.75, night) : sst(0.25, 0.75, night);
+      if (ty === 3 || ty === 6) { const s0 = 0.5 * (g.idx || 0) / Math.max(1, g.sp.n()); b = sst(s0, s0 + 0.5, b); }
+      g.e = Math.min(1, g.vis) * b;
+      if (g.ha === undefined || g.vis < 0.02) g.ha = g.a;
+      g.ha += adiff(g.ha, g.a) * Math.min(1, dt * 9);
+    }
+    // 转身：引擎会把侧视动物的朝向夹在左右 ±0.6 弧度内，转不过身；这里在到边 / 前面是礁石时做一次平滑的转身
+    const SIDE = { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 6: 1, 8: 1 };
+    const SZ = { 0: 30, 1: 45, 2: 32, 3: 14, 4: 30, 5: 35, 6: 14, 7: 35, 8: 30 };
+    for (const g of ag) {
+      const ty = g.sp.type;
+      if (!SIDE[ty]) continue;
+      if (g.vis < 0.02) { g.fu = -1; g.fx = 1; g.fm = 1; g.face = Math.cos(g.a) >= 0 ? 1 : -1; g.fcd = 1 + Math.random() * 2; continue; }
+      if (g.face === undefined) { g.face = Math.cos(g.a) >= 0 ? 1 : -1; g.fu = -1; g.fx = 1; g.fm = 1; g.fcd = Math.random() * 2; }
+      g.fcd -= dt;
+      if (g.fu >= 0) {
+        g.fu += dt / g.fT;
+        if (g.fu >= 0.5 && !g.fdone) { g.a = Math.PI - g.a; g.ha = Math.PI - g.ha; g.face = -g.face; g.fdone = true; }
+        if (g.fu >= 1) { g.fu = -1; g.fx = 1; g.fm = 1; }
+        else { g.fx = Math.abs(Math.cos(Math.PI * g.fu)); g.fm = 0.3 + 0.7 * g.fx; }
+      } else if (g.fcd <= 0) {
+        const mg = 30 + SZ[ty], x0 = SAFE.l + mg, x1 = W - SAFE.r - mg;
+        let go = (g.face > 0 && g.x > x1) || (g.face < 0 && g.x < x0);
+        if (!go && FB) go = curS(g.x + g.face * (30 + SZ[ty] * 1.2), g.y) < (g.sp.avoid || 40) * 0.5;
+        if (go) this.startFlip(g, SZ[ty] > 20 ? 1.1 : 0.8);
+      }
+      if (g.fu >= 0) { g.x = g.x0 + (g.x - g.x0) * g.fm; g.y = g.y0 + (g.y - g.y0) * g.fm; }
+      const mg2 = SZ[ty] * 0.5;
+      g.x = Math.min(Math.max(g.x, SAFE.l + mg2), W - SAFE.r - mg2);
+    }
+    // 互相让路：大一点的鱼（和水母）按体型轻轻推开；鱼群绕开它们，彼此靠近时被路过的鱼带着晃一下
+    const bigs = ag.filter(g => (SZ[g.sp.type] > 20) && g.e > 0.05);
+    for (let i = 0; i < bigs.length; i++) for (let j = i + 1; j < bigs.length; j++) {
+      const a = bigs[i], b = bigs[j];
+      const lim = SZ[a.sp.type] + SZ[b.sp.type], dx = b.x - a.x, dy = (b.y - a.y) * 1.8, d = Math.hypot(dx, dy) + 0.01;
+      if (d >= lim) continue;
+      const push = (1 - d / lim) * 45 * dt;
+      a.x -= dx / d * push; a.y -= dy / d / 1.8 * push * 1.8;
+      b.x += dx / d * push; b.y += dy / d / 1.8 * push * 1.8;
+    }
+    for (const o of ag) {
+      if ((o.sp.type !== 3 && o.sp.type !== 6) || o.e < 0.05) continue;
+      for (const bg of bigs) {
+        const R = SZ[bg.sp.type] + 40, dx = o.x - bg.x, dy = o.y - bg.y, d = Math.hypot(dx, dy);
+        if (d > R || d < 1) continue;
+        const k = 1 - d / R;
+        o.a += adiff(o.a, Math.atan2(dy, dx)) * Math.min(1, 2.0 * k * dt * 3);
+        const core = SZ[bg.sp.type] * 0.8;
+        if (d < core) { const pu = (core - d) * dt * 3; o.x += dx / d * pu; o.y += dy / d * pu; }
+      }
+    }
+    // 光标：停着不动时附近的鱼好奇地游过来（像凑到玻璃前），快速划过则躲开；躲开的拐弯是逐渐的
+    for (const g of ag) {
+      if (g.tt > 0) { g.a += adiff(g.a, g.ta) * Math.min(1, 6 * dt * (g.cm || 1)); g.tt -= dt; }
+      g.panic = g.panic > 0 ? g.panic - dt : 0;
+      const tg = g.panic > 0 ? 1 + 0.8 * Math.min(1, g.panic) : 1;
+      g.pm = (g.pm === undefined ? 1 : g.pm) + (tg - (g.pm === undefined ? 1 : g.pm)) * Math.min(1, dt * 5);
+      if (g.pm !== 1) { g.x = g.x0 + (g.x - g.x0) * g.pm; g.y = g.y0 + (g.y - g.y0) * g.pm; }
+    }
+    const C = window.SCAPE_CURSOR;
+    if (C && C.k && C.k('life') > 0.05) {
+      const sp = Math.hypot(C.vx, C.vy), amt = C.amt ? C.amt() : 1;
+      const cx = C.x + C.vx * 0.05, cy = C.y + C.vy * 0.05;   // 预判 0.05 秒，反应不拖在光标后面
+      for (const g of ag) {
+        const ty = g.sp.type;
+        if (g.e < 0.3 || (ty !== 0 && ty !== 1 && ty !== 2 && ty !== 4 && ty !== 3 && ty !== 6 && ty !== 8)) continue;
+        const dx = g.x - cx, dy = g.y - cy, d = Math.hypot(dx, dy);
+        g.ctl = (g.ctl || 0) - dt;
+        if (sp > 260) {
+          if (d < 90 + Math.min(sp, 900) * 0.15 && g.ctl <= 0 && !(g.tt > 0)) {
+            g.ta = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.6; g.tt = 0.5 + Math.random() * 0.3; g.cm = Math.min(2, 0.8 + amt * 0.6);
+            g.panic = 0.5 + Math.min(0.8, sp / 1200); g.ctl = 1.2;
+            if (g.face !== undefined && Math.cos(g.ta) * g.face < 0) this.startFlip(g, 0.7);
+          }
+        } else if (sp < 70 && d < 420 && d > 50 && (ty < 3 || ty === 4 || ty === 8) && !(g.tt > 0)) {
+          const k = Math.sqrt(1 - d / 520);
+          const want = Math.atan2(-dy, -dx);
+          if (g.face !== undefined && g.fu < 0 && Math.abs(dx) > 60 && Math.cos(want) * g.face < 0 && g.fcd <= 0) this.startFlip(g, 1.1);
+          g.a += adiff(g.a, want) * Math.min(1, 4.5 * amt * k * dt);
+          if (d < 130) { g.x = g.x0 + (g.x - g.x0) * 0.55; g.y = g.y0 + (g.y - g.y0) * 0.55; }   // 凑近了就慢下来
+        }
+      }
+    }
+    this.objects = this.objs();
+  },
 };
 </script>
 <script src="scape-core.js"></script>

@@ -45,8 +45,10 @@ window.makeLife = function (species) {
     const u = usable();
     for (let i = agents.length - 1; i >= 0; i--) {
       const g = agents[i], sp = g.sp;
-      const want = !g.dead && !g.lost && (sp.mode === 'any' || (sp.mode === 'night' ? night > 0.5 : night <= 0.5));
-      g.vis = Math.max(0, Math.min(1, g.vis + (want ? 0.6 : g.lost ? -2.5 : -0.6) * dt));
+      // 昼夜交替不是一刀切：每只在黄昏 / 清晨里自己的时间点（夜晚值 0.25~0.75）出来或回去，淡入淡出约 2.5 秒
+      if (g.thr === undefined) g.thr = 0.25 + 0.5 * rnd();
+      const want = !g.dead && !g.lost && (sp.mode === 'any' || (sp.mode === 'night' ? night > g.thr : night <= g.thr));
+      g.vis = Math.max(0, Math.min(1, g.vis + (want ? 0.4 : g.lost ? -2.5 : -0.4) * dt));
       if (g.dead && g.vis <= 0) { agents.splice(i, 1); continue; }
       // 图标挪过来、脚下长出陆地 / 石头：先在原地很快淡出，再到空地里悄悄出现（不会带着尾迹压在新地形上）
       if (g.lost && g.vis <= 0) {

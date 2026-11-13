@@ -9,8 +9,10 @@
 <body>
 <script>
 window.SCAPE = {
+  cursor: true,
+  cursorFx: { ripple: ['墨线水环', 'Ink ripples', '光标划过海面时画出的墨线水环', 'Ink-line rings spread across the sea as the cursor moves'], life: ['海鸥躲闪', 'Gulls veer', '光标快速划过时海鸥拐开', 'Gulls veer away from a fast cursor'] },
   bg: '#efe0b9',
-  defaults: { sigma: 72, warp: 44, ships: 2, whale: 1, lighthouses: 1 },
+  defaults: { sigma: 72, warp: 44, ships: 2, whale: 1, lighthouses: 1, cursor: 1 },
   uni: ['_rx', '_ry', '_r2x', '_r2y'],
   glsl: `
 const vec3 SEA = vec3(0.95, 0.89, 0.74), LAND = vec3(0.85, 0.74, 0.53), INK = vec3(0.28, 0.20, 0.13);
@@ -361,7 +363,7 @@ vec3 ship(vec2 p, vec3 col, vec4 ob) {
   col = ik(col, line(segD(q, vec2(0.0, -36.0), vec2(-10.0, -18.0)) * K, 0.45) * 0.7);
   col = ik(col, line(segD(q, vec2(10.0, -27.0), vec2(24.0, -9.0)) * K, 0.45) * 0.7);
   // 旗：红色，顺风飘
-  float wv = sin(uTime * 4.0 + q.x) * 1.0;
+  float wv = sin(uTime * 2.6 + q.x * 0.9) * 0.8 + sin(uTime * 4.1 + q.x * 1.7) * 0.3;
   float fg = tri(q, vec2(0.0, -36.0), vec2(0.0, -33.6), vec2(9.0, -35.0 + wv));
   col = mix(col, vec3(0.70, 0.22, 0.18), ss(0.5, -0.5, fg * K));
   col = ik(col, line(fg * K, 0.6));
@@ -498,6 +500,22 @@ vec3 tower(vec2 p, vec3 col, vec4 ob) {
   col = mix(col, vec3(0.72, 0.26, 0.20), ss(0.5, -0.5, roof * K));
   col = ik(col, line(roof * K, 0.7));
   col = ik(col, line(segD(q, vec2(0.0, -31.5), vec2(0.0, -34.0)) * K, 0.7));
+  // 平台栏杆上歇着一只海鸥：时有时无（慢慢淡入淡出），偶尔转头、抖一下翅膀
+  float gph = ob.x * 0.013, gcy = uTime / 75.0 + gph;
+  float gpres = ss(0.0, 0.05, fract(gcy)) * (1.0 - ss(0.62, 0.68, fract(gcy)));
+  if (gpres > 0.01) {
+    vec2 gq = (q - vec2(4.2, -22.8)) * 1.6;
+    float hb = sin(uTime * 0.9 + gph * 3.0), look = 0.5 * hb * hb * hb;
+    float fluff = ss(0.93, 0.97, sin(uTime * 0.31 + gph)) ;
+    float gb = (length(vec2(gq.x / 3.2, gq.y / (1.9 + 0.5 * fluff))) - 1.0) * 1.8;
+    float gh = length(gq - vec2(3.3 + look, -1.5)) - 1.25;
+    float gtail = tri(gq, vec2(-2.4, -0.6), vec2(-5.2, 0.6), vec2(-2.4, 1.2));
+    float gd = min(min(gb, gh), gtail);
+    col = mix(col, vec3(0.96, 0.95, 0.92), ss(0.5, -0.5, gd) * gpres);
+    col = mix(col, vec3(0.45, 0.47, 0.52), ss(0.5, -0.5, (length(vec2((gq.x + 0.3) / 2.2, (gq.y + 0.5) / 1.1)) - 1.0) * 1.2) * 0.8 * gpres);   // 灰色的背羽
+    col = ik(col, line(gd, 0.7) * gpres * 0.9);
+    col = ik(col, ss(0.5, -0.5, segD(gq, vec2(4.4 + look, -1.4), vec2(5.6 + look, -1.0)) - 0.25) * gpres * 0.9);   // 喙
+  }
   return col;
 }
 
@@ -508,8 +526,8 @@ vec3 beamLight(vec2 p, vec3 col, vec4 ob, float isSea) {
   float ba = uTime * 0.6 + ob.x * 0.01;
   float da = abs(mod(a - ba + 3.1416, 6.2832) - 3.1416);
   float da2 = abs(mod(a - ba - 3.1416 + 3.1416, 6.2832) - 3.1416);
-  float beam = (ss(0.16, 0.015, da) + 0.55 * ss(0.16, 0.015, da2)) * exp(-r / 280.0) * ss(6.0, 24.0, r);
-  float wide = (ss(0.7, 0.02, da) + ss(0.7, 0.02, da2) * 0.6) * exp(-r / 160.0) * 0.1;
+  float beam = (exp(-da * da / 0.012) + 0.55 * exp(-da2 * da2 / 0.012)) * exp(-r / 280.0) * ss(6.0, 24.0, r);   // 光束边缘是柔的，扫过时亮度平滑起落
+  float wide = (exp(-da * da / 0.25) + exp(-da2 * da2 / 0.25) * 0.6) * exp(-r / 160.0) * 0.1;
   col += vec3(1.0, 0.86, 0.5) * (beam * 0.6 + wide) * uNight * mix(0.25, 1.0, isSea);
   col += vec3(1.0, 0.8, 0.4) * (exp(-r * r / 70.0) + 0.25 * exp(-r / 22.0)) * uNight;
   return col;
@@ -534,27 +552,53 @@ vec3 shipLamp(vec2 p, vec3 col, vec4 ob) {
 vec3 live(vec2 p, vec4 b) {
   vec3 col = b.rgb;
   float isSea = b.a;
+  if (uRipN > 0 && isSea > 0.3) {                                   // 光标划过海面：墨线画的水环，向外扩散、渐渐淡去
+    float rp = curRipple(p);                                     // 只在浪峰处淡淡洇一点墨，不画成一圈圈的线
+    col = mix(col, INK, ss(0.03, 0.22, rp) * 0.16 * isSea);
+  }
   for (int i = 0; i < 12; i++) {
     if (i >= uObjN) break;
     vec4 ob = uObj[i];
-    int t = int(floor(ob.w));
+    int t0 = int(floor(ob.w)), vq0 = t0 / 3, t = t0 - vq0 * 3;       // w 的整数部分 = 类型 + 3 × 淡入程度(0~15)
+    float mv = float(vq0) / 15.0;
+    if (mv < 0.01) continue;
+    vec3 cb = col;
     if (t == 0) col = ship(p, col, ob);
     else if (t == 1) col = whale(p, col, ob);
     else col = tower(p, col, ob);
+    col = mix(cb, col, mv);
+  }
+  // 海鸥（类型 3，w 的整数部分 = 3 + 3×淡入… 单独用 uObj[12..14]）
+  for (int gi = 12; gi < 15; gi++) {
+    if (gi >= uObjN) break;
+    vec4 gb = uObj[gi];
+    float gv = fract(gb.w) / 0.99;
+    vec2 d = p - gb.xy;
+    if (gv < 0.01 || abs(d.x) > 18.0 || abs(d.y) > 18.0) continue;
+    float gph = float(gi) * 2.7;
+    vec2 q = rot(d, -gb.z);
+    float burst = ss(-0.2, 0.35, sin(uTime * 0.6 + gph)), gf = mix(0.25, sin(uTime * 8.0 + gph * 3.0), burst);
+    float sp = 2.2 + 3.6 * abs(gf);
+    float wing = min(segD(q, vec2(0.4, 0.0), vec2(-1.6, sp * 1.2)), segD(q, vec2(0.4, 0.0), vec2(-1.6, -sp * 1.2)));
+    float gd = min(wing - 0.15, segD(q, vec2(-2.4, 0.0), vec2(1.8, 0.0)) - 0.5);
+    col = ik(col, (1.0 - ss(0.0, 0.9, gd)) * gv);
   }
   if (uNight > 0.01) {
     // 一盏油灯：暖光中心微微摇晃，四周沉入蓝黑
     vec2 uv = (p / uRes - vec2(0.5 + 0.012 * sin(uTime * 0.37), 0.45 + 0.01 * cos(uTime * 0.29))) * vec2(uRes.x / uRes.y * 0.75, 1.0);
-    float fl = 1.0 + 0.025 * sin(uTime * 7.3) + 0.018 * sin(uTime * 12.9 + 1.0);
+    float fl = 1.0 + 0.02 * sin(uTime * 5.3) + 0.012 * sin(uTime * 9.1 + 1.0) + 0.015 * sin(uTime * 2.1);   // 油灯：几层慢摆叠起来
     float lamp = exp(-dot(uv, uv) * 3.4) * fl;
     col = mix(col, col * mix(vec3(0.12, 0.14, 0.23), vec3(1.0, 0.82, 0.58), clamp(lamp, 0.0, 1.0)), uNight);
     col += vec3(1.0, 0.7, 0.35) * 0.05 * lamp * uNight;
     for (int i = 0; i < 12; i++) {
       if (i >= uObjN) break;
       vec4 ob = uObj[i];
-      int t = int(floor(ob.w));
+      int t0 = int(floor(ob.w)), vq0 = t0 / 3, t = t0 - vq0 * 3;
+      float mv = float(vq0) / 15.0;
+      vec3 cb = col;
       if (t == 0) col = shipLamp(p, col, ob);
       else if (t == 2) col = beamLight(p, col, ob, isSea);
+      col = mix(cb, col, mv);
     }
   }
   return col;
@@ -571,7 +615,7 @@ vec3 live(vec2 p, vec4 b) {
       if (curS(Math.min(Math.max(x, 30), W - 30), y) > 60) break;
     }
     const dir = Math.random() < 0.5 ? 1 : -1;
-    const m = { type, x, y, dir, slope: (Math.random() - 0.5) * 0.5, v: type === 0 ? 9 + Math.random() * 5 : 5, ph: Math.random(), turn: 0, next: 4 + Math.random() * 8 };
+    const m = { vis: rx ? 0 : 1, dying: false, type, x, y, dir, slope: (Math.random() - 0.5) * 0.5, v: type === 0 ? 9 + Math.random() * 5 : 5, ph: Math.random(), turn: 0, next: 4 + Math.random() * 8 };
     m.tt = this.heading(m); m.th = m.tt;
     return m;
   },
@@ -580,8 +624,9 @@ vec3 live(vec2 p, vec4 b) {
     const want = [Math.round(P.ships), Math.round(P.whale)];
     for (let t = 0; t < 2; t++) {
       const list = this.movers.filter(m => m.type === t);
-      for (let i = want[t]; i < list.length; i++) this.movers.splice(this.movers.indexOf(list[i]), 1);
-      for (let i = list.length; i < want[t]; i++) this.movers.push(this.newMover(t));
+      const live = list.filter(m => !m.dying);
+      for (let i = want[t]; i < live.length; i++) live[i].dying = true;        // 多出来的先淡出再移除
+      for (let i = live.length; i < want[t]; i++) this.movers.push(this.newMover(t));
     }
     this.placeLights();
   },
@@ -626,9 +671,27 @@ vec3 live(vec2 p, vec4 b) {
   step(dt) {
     if (this._need && curMix >= 1 && FB) {
       this._need = false; this.placeLights();
-      for (const m of this.movers) if (curS(m.x, m.y) < 30) Object.assign(m, this.newMover(m.type));   // 新的岛盖住了船：换个地方
+      for (const m of this.movers) if (curS(m.x, m.y) < 30) m.lost = true;   // 新的岛盖住了船：先淡出，淡完再换个地方
     }
     const yMin = SAFE.t + 70, yMax = H - SAFE.b - 50;
+    for (let i = this.movers.length - 1; i >= 0; i--) {
+      const m = this.movers[i];
+      if (m.dying || m.lost) {
+        m.vis = Math.max(0, m.vis - 2.2 * dt);
+        if (m.vis <= 0) { if (m.dying) { this.movers.splice(i, 1); continue; } Object.assign(m, this.newMover(m.type)); m.vis = 0; }
+      } else m.vis = Math.min(1, m.vis + 0.5 * dt);
+    }
+    // 互动：船和船、船和鲸互相避让（只轻轻拨一下航向，不抢方向盘）
+    for (const m of this.movers) {
+      if (m.vis < 0.3) continue;
+      for (const o of this.movers) {
+        if (o === m || o.vis < 0.3) continue;
+        const dx = m.x - o.x, dy = m.y - o.y, d = Math.hypot(dx, dy), R = o.type === 1 || m.type === 1 ? 150 : 100;
+        if (d > R || d < 0.1) continue;
+        const away = Math.atan2(dy, dx), k = (1 - d / R) * (m.type === 1 ? 0.3 : 1.0) * 0.9 * dt;
+        m.th += Math.atan2(Math.sin(away - m.th), Math.cos(away - m.th)) * k;
+      }
+    }
     for (const m of this.movers) {
       // 航向缓慢转向目标；转得越快船倾斜越厉害
       let dth = m.tt - m.th; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
@@ -647,15 +710,39 @@ vec3 live(vec2 p, vec4 b) {
       if (m.next < 0 && !turning) { m.next = 6 + Math.random() * 10; m.slope = Math.max(-0.45, Math.min(0.45, m.slope + (Math.random() - 0.5) * 0.5)); m.tt = this.heading(m); }
       if (!turning && ((m.y < yMin && m.slope < 0) || (m.y > yMax && m.slope > 0))) { m.slope = -m.slope; m.tt = this.heading(m); }
       const ahead = curS(m.x + hx * 45, m.y + hy * 45);
-      if (m.x < SAFE.l - 60 || m.x > W - SAFE.r + 60) {
-        Object.assign(m, this.newMover(m.type, m.dir > 0 ? SAFE.l - 50 : W - SAFE.r + 50));
+      if (m.x < -110 || m.x > W + 110) {                                   // 完全出了画面才从另一边重新进来
+        const dy = m.dying, ls = m.lost; Object.assign(m, this.newMover(m.type, m.dir > 0 ? -100 : W + 100)); m.dying = dy; m.lost = ls;
       } else if (ahead < 25 && !turning) {
         m.dir = -m.dir; m.slope = (Math.random() - 0.5) * 0.7; m.tt = this.heading(m);
       }
     }
-    this.objects = this.movers.map(m => m.type === 0
-      ? [m.x, m.y, m.face, 0.5 + 0.45 * m.heel]
-      : [m.x, m.y, m.face, 1 + 0.05 + 0.9 * m.ph]).concat(this.lights.map(l => [l.x, l.y, 0, 2.5]));
+    const vq = m => 3 * Math.round(Math.max(0, Math.min(1, m.vis)) * 15);
+    const objs = this.movers.map(m => m.type === 0
+      ? [m.x, m.y, m.face, vq(m) + 0.5 + 0.45 * m.heel]
+      : [m.x, m.y, m.face, vq(m) + 1.05 + 0.9 * m.ph]).concat(this.lights.map(l => [l.x, l.y, 0, 2 + 45 + 0.5]));
+    while (objs.length < 12) objs.push([-9999, -9999, 0, 0]);
+    objs.length = 12;
+    // 海鸥：在海上慢慢盘旋滑行，近岸拐开，岸线盖过来先淡出再换地方
+    if (!this.gulls) this.gulls = [0, 1, 2].map(() => ({ x: 0, y: 0, a: 0, vis: 0, ok: false, lost: false }));
+    for (const [i, g] of this.gulls.entries()) {
+      if (!g.ok || g.lost) {
+        g.vis = Math.max(0, g.vis - 2.2 * dt);
+        if (g.vis <= 0) {
+          for (let k = 0; k < 40; k++) { const x = SAFE.l + 50 + Math.random() * (W - SAFE.l - SAFE.r - 100), y = SAFE.t + 50 + Math.random() * (H - SAFE.t - SAFE.b - 100); if (curS(x, y) > 70) { g.x = x; g.y = y; g.a = Math.random() * 6.28; g.ok = true; g.lost = false; break; } }
+        }
+      } else g.vis = Math.min(1, g.vis + 0.4 * dt);
+      if (g.ok && !g.lost) {
+        if (curS(g.x, g.y) < 20) g.lost = true;
+        const probe = a => { const x = g.x + Math.cos(a) * 46, y = g.y + Math.sin(a) * 46; return (x < SAFE.l + 20 || x > W - SAFE.r - 20 || y < SAFE.t + 20 || y > H - SAFE.b - 20) ? -99 : curS(x, y); };
+        if (probe(g.a) < 35) { let best = 0.8, bv = -1e9; for (const da of [0.6, -0.6, 1.2, -1.2]) { const v = probe(g.a + da); if (v > bv) { bv = v; best = da; } } g.a += Math.sign(best) * Math.min(Math.abs(best), 1.1 * dt); }
+        else g.a += (0.28 * Math.sin(performance.now() / 1000 * 0.23 + i * 2.1) + 0.12 * Math.sin(performance.now() / 1000 * 0.61 + i)) * dt;
+        const CU = window.SCAPE_CURSOR;                                  // 海鸥被快速的光标惊得拐开
+        if (CU && CU.k('life') > 0.1) { const cs = Math.hypot(CU.vx, CU.vy), am = CU.amt ? CU.amt() : 1, dx = g.x - (CU.x + CU.vx * 0.05), dy = g.y - (CU.y + CU.vy * 0.05), d = Math.hypot(dx, dy); if (cs > 120 && d < 120 && d > 0.1) { const tg = Math.atan2(dy, dx); g.a += Math.atan2(Math.sin(tg - g.a), Math.cos(tg - g.a)) * Math.min(1, dt * 6 * am * (1 - d / 120)); } }
+        g.x += Math.cos(g.a) * 24 * dt; g.y += Math.sin(g.a) * 24 * dt;
+      }
+      objs.push(g.ok && g.vis > 0.01 ? [g.x, g.y, g.a, Math.min(g.vis, 1) * 0.99] : [-9999, -9999, 0, 0]);
+    }
+    this.objects = objs;
   },
 };
 </script>

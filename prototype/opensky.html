@@ -166,10 +166,13 @@ const PREVIEW = QS.has('preview');     // 预览模式：设置窗口里的缩�
 const SHOW_DIAGNOSTICS = !(WALL || PREVIEW); // 托管模式隐藏面板，不同步读回 GPU 或更新隐藏统计、时钟
 // 默认值要和 themes.json 里草地主题的 default 保持一致；grain、quality 不开放调节
 const P = {
-  sigma: 72, warp: 40, edge: 10, cover: 0.3, flow: 1, grain: 1, quality: 2,   // quality 2：按屏幕的实际像素画（150% 缩放时不再放大发糊）
+  widgetLand: 1, sigma: 72, warp: 40, edge: 10, cover: 0.3, flow: 1, grain: 1, quality: 2,   // quality 2：按屏幕的实际像素画（150% 缩放时不再放大发糊）
   debug: false, snap: true, cap30: true,
   showBoy: 0, showCat: 0, adaptive: 1, night: 0, lantern: 0, fireflies: 0, balloons: 3,
+  cursor: 1, curRipple: 1, curPush: 1, curLife: 1, curAmt: 1,          // 光标互动总开关和三个通道（Open Sky 只用 push）
 };
+const SKY_CURSOR = { cursor: true, cursorFx: { push: ['云和气球让开', 'Clouds part', '光标划过时云团散开、气球被推开，之后慢慢回来', 'Clouds part and balloons drift aside as the cursor passes, then settle back'] }, };
+const CURSOR_KEYS = ['cursor', 'curRipple', 'curPush', 'curLife', 'curAmt'];
 const DEFAULTS = Object.assign({}, P);
 const DISPLAY_KEYS = ['adaptive', 'night'];
 const SLIDERS = [
@@ -530,7 +533,7 @@ vec3 balloon(vec2 p, vec3 col, vec4 ob, vec4 o2) {
     res = mix(res, fcol, fa * 0.9);
     cov = max(cov, fa);
   }
-  return mix(res, col, haze * cov);
+  return mix(col, mix(res, col, haze * cov), o2.y);                                   // o2.y：整只气球淡入 / 淡出
 }
 // 烧嘴的光晕（夜里明显，白天几乎看不出来）
 vec3 balloonGlow(vec2 p, vec4 ob, vec4 o2) {
@@ -538,7 +541,7 @@ vec3 balloonGlow(vec2 p, vec4 ob, vec4 o2) {
   float r2 = dot(q, q);
   if (r2 > 8100.0) return vec3(0.0);
   float heat = 0.25 + 0.75 * o2.x;
-  return vec3(1.0, 0.6, 0.25) * (0.30 * exp(-r2 / 420.0) + 0.10 * exp(-r2 / 2400.0)) * heat * uNight;
+  return o2.y * vec3(1.0, 0.6, 0.25) * (0.30 * exp(-r2 / 420.0) + 0.10 * exp(-r2 / 2400.0)) * heat * uNight;
 }
 
 // 鸟：侧视的剪影，翅膀上下拍；朝向只决定头在哪边、机身略微俯仰
@@ -891,7 +894,8 @@ function checkWidgetLayouts() {                              // 某组换了摆�
   widgetSig = sig;
   if (!first && FB) commit(false, 9000);
 }
-const iconRects = () => icons.concat(widgetGroups().flatMap(widgetRim)).map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: Math.max(2, ic.w / 2 - 4), hh: Math.max(2, ic.h / 2 - 2), k: ic.k }));
+// widgetLand：小组件周围的云量（倍数，0 = 不长云），和图标分开调
+const iconRects = () => { const wl = Math.max(0, Math.min(2, +P.widgetLand)); return icons.map(ic => Object.assign({}, ic, { wk: 1 })).concat(wl > 0.001 ? widgetGroups().flatMap(widgetRim).map(ic => Object.assign({}, ic, { wk: wl })) : []).map(ic => ({ cx: ic.x + ic.w / 2, cy: ic.y + ic.h / 2, hw: Math.max(2, ic.w / 2 - 4), hh: Math.max(2, ic.h / 2 - 2), k: (ic.k ?? 1) * ic.wk })); };
 function commit(fromEmpty = false, slowMs = 0) {
   const nf = computeField(P.adaptive ? iconRects() : []);
   const target = 1 - toI;
@@ -1017,7 +1021,40 @@ function budPuff() {
     return;
   }
 }
+/* ---------- 光标：云被轻轻拨开、绕一下，再慢慢飘回；热气球被推开（宿主发 {t:'cursor'}，浏览器预览用 mousemove） ---------- */
+const CURS = { x: -1e4, y: -1e4, vx: 0, vy: 0, act: 0, t: 0, moved: 0, seen: false };
+function cursorIn(x, y) {
+  const now = performance.now() / 1000;
+  if (CURS.seen && now - CURS.t < 0.5) {
+    const dt = Math.max(1 / 120, now - CURS.t);
+    CURS.vx += ((x - CURS.x) / dt - CURS.vx) * 0.35; CURS.vy += ((y - CURS.y) / dt - CURS.vy) * 0.35;
+  } else { CURS.vx = CURS.vy = 0; }
+  if (Math.abs(x - CURS.x) + Math.abs(y - CURS.y) > 0.5) CURS.moved = now;
+  CURS.x = x; CURS.y = y; CURS.t = now; CURS.seen = true;
+}
+function cursorStep(dt) {
+  const now = performance.now() / 1000;
+  if (now - CURS.moved > 0.12) { const k = Math.min(1, dt * 6); CURS.vx -= CURS.vx * k; CURS.vy -= CURS.vy * k; }
+  const target = CURS.seen && now - CURS.moved < 2.5 ? 1 : 0;
+  CURS.act += (target - CURS.act) * Math.min(1, dt * (target ? 4 : 0.8));
+}
+// 光标对 (x, y) 处物体的推力：返回目标位移 [tx, ty]（离光标越近、光标越快越大；带一点绕行的旋转）
+function cursorPush(x, y, R, amp) {
+  if (CURS.act < 0.02 || P.cursor === 0 || P.curPush === 0) return null;     // 总开关 / 推开通道关了就不反应
+  const dx = x - (CURS.x + CURS.vx * 0.05), dy = y - (CURS.y + CURS.vy * 0.05), l2 = dx * dx + dy * dy;   // 按光标速度外推 0.05s，反应不拖在后面
+  if (l2 > 9 * R * R) return null;
+  const l = Math.sqrt(l2) + 0.001, f = CURS.act * Math.exp(-l2 / (R * R)), sp = Math.min(1, Math.hypot(CURS.vx, CURS.vy) / 700);
+  const m = amp * (P.curAmt || 1) * f * (0.25 + 0.75 * sp), sw = Math.sign(CURS.vx * dy - CURS.vy * dx) * 0.35;
+  return [(dx / l - dy / l * sw) * m, (dy / l + dx / l * sw) * m, f];
+}
 function stepSkyClouds(dt) {
+  cursorStep(dt);
+  for (const c of skyClouds) for (const ci of c.circles) {        // 每个圆各自一个弹簧偏移：推开快、飘回慢
+    const pu = cursorPush(c.x + ci[0], c.y + ci[1], 120, 46);
+    const tx = pu ? pu[0] : 0, ty = pu ? pu[1] : 0, rate = pu && pu[2] > 0.02 ? 3.0 * Math.max(0.6, P.curAmt || 1) : 0.45;
+    ci[4] = (ci[4] || 0) + (tx - (ci[4] || 0)) * Math.min(1, dt * rate);
+    ci[5] = (ci[5] || 0) + (ty - (ci[5] || 0)) * Math.min(1, dt * rate);
+  }
   flowT += dt * P.flow;                                     // 云自己的时钟：流动速度越快，鼓包呼吸得也越快
   if (P.flow > 0 && !paused && (nextPuff -= dt * P.flow) <= 0) { nextPuff = 5 + Math.random() * 9; budPuff(); }
   if (!paused && widgets.length && (checkWidgetLayouts.t = (checkWidgetLayouts.t || 0) + dt) > 1) { checkWidgetLayouts.t = 0; checkWidgetLayouts(); }
@@ -1040,17 +1077,17 @@ function stepSkyClouds(dt) {
       const t = flowT * 0.12 + c.ph;
       c.x = c.ax + 46 * Math.sin(t) + 18 * Math.sin(t * 2.3);
       c.y = c.ay + 26 * Math.cos(t * 0.8) + 10 * Math.sin(t * 1.7);
-      c.grow = c.dying ? c.grow - dt * 0.5 : Math.min(1, c.grow + dt * 0.4);
+      c.grow = c.dying ? c.grow - dt * 0.3 : Math.min(1, c.grow + dt * 0.3);
       if (c.grow <= 0) skyClouds.splice(i, 1);
       continue;
     }
     c.x += P.flow * 10 * c.v * dt;                          // 流动速度 ×1 时约 10px/秒
-    c.grow = c.dying ? c.grow - dt * 0.5 : Math.min(1, c.grow + dt * 0.5);
+    c.grow = c.dying ? c.grow - dt * 0.3 : Math.min(1, c.grow + dt * 0.3);   // 约 3 秒长出来 / 散掉
     if (c.grow <= 0) { skyClouds.splice(i, 1); continue; }
     if (c.mini && (c.life -= dt * P.flow) <= 0) c.dying = true;
     if (c.mini && c.x - c.hw > W + 50) { skyClouds.splice(i, 1); continue; }
     // 飘出画面：从上风那边画面外重新飘进来
-    if (c.x - c.hw > W + 50) { const n = makeSkyCloud(-c.hw - 50); n.grow = 1; skyClouds[i] = n; }
+    if (c.x - c.hw > W + 50) { const n = makeSkyCloud(0); n.x = -n.hw - 60; n.grow = 1; skyClouds[i] = n; }   // 新云整朵在画面外（用它自己的半宽）才进场
   }
 }
 const sstep = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -1134,9 +1171,11 @@ function uploadCircles(t) {
   // 天上的小云
   for (const c of skyClouds) {
     const g = c.grow * c.grow * (3 - 2 * c.grow);
-    c.circles.forEach(([dx, dy, r, ph], i) => {
-      const rb = r * g * (1 + 0.04 * Math.sin(flowT * (0.09 + 0.035 * ph) + ph * 6.283 + i));
-      if (rb > 0.5) list.push(c.x + dx + wobX(dx, dy, r, ph), c.y + dy + wobY(dx, dy, r, ph), rb, ph);   // 天上的云：按云自己的坐标算，整朵飘的时候也在轻轻翻动
+    c.circles.forEach((cir4, i) => {
+      const [dx, dy, r, ph] = cir4;
+      const gi = c.grow >= 1 ? 1 : sstep(0, 1, g * 1.6 - 0.6 * ph);      // 各个圆错开长出 / 缩回：整朵云不是一下子等比缩放
+      const rb = r * gi * (1 + 0.04 * Math.sin(flowT * (0.09 + 0.035 * ph) + ph * 6.283 + i));
+      if (rb > 0.5) list.push(c.x + dx + (cir4[4] || 0) + wobX(dx, dy, r, ph), c.y + dy + (cir4[5] || 0) + wobY(dx, dy, r, ph), rb, ph);   // 天上的云：按云自己的坐标算，整朵飘的时候也在轻轻翻动
     });
   }
   // 分到格子里（圆盖到的每个格子都放一份；一个格子放不下就留大的）
@@ -1309,12 +1348,14 @@ function nightMix(dt) {
 const balloons = [];
 function newBalloon(x) {
   return { x, y0: SAFE.t + 90 + Math.random() * Math.max(40, H - SAFE.t - TASKBAR - 240), sz: 1.25 + Math.random() * 0.8, c: 1 + Math.floor(Math.random() * 40),
-    ph: Math.random() * 9, v: 0.6 + Math.random() * 0.6, lift: 0, fire: 0, burn: 0, next: 1.5 + Math.random() * 8 };
+    ph: Math.random() * 9, v: 0.6 + Math.random() * 0.6, lift: 0, fire: 0, burn: 0, next: 1.5 + Math.random() * 8, vis: 0, dying: false };
 }
 function stepBalloons(dt, t) {
   const want = Math.round(P.balloons);
-  while (balloons.length > want) balloons.pop();
-  while (balloons.length < want) balloons.push(newBalloon(SAFE.l + Math.random() * (W - SAFE.l - SAFE.r)));
+  // 数量变化：多的淡出后再移除，新的淡入（不突然出现 / 消失）
+  const liveB = balloons.filter(b => !b.dying);
+  for (let i = want; i < liveB.length; i++) liveB[i].dying = true;
+  for (let n = liveB.length; n < want; n++) balloons.push(newBalloon(SAFE.l + Math.random() * (W - SAFE.l - SAFE.r)));
   const span = Math.max(200, H - SAFE.t - TASKBAR);
   for (const b of balloons) {
     const alt = Math.min(1, Math.max(0, 1 - (b.y0 - SAFE.t) / span));            // 越高风越大
@@ -1323,10 +1364,14 @@ function stepBalloons(dt, t) {
     b.next -= dt;
     if (b.next <= 0) { b.burn = 1.3; b.next = 5 + Math.random() * 8; }
     const on = b.burn > 0; if (on) b.burn -= dt;
-    b.fire += ((on ? 1 : 0) - b.fire) * Math.min(1, dt * 7);
-    b.lift += ((on ? -9 : 0) - b.lift) * Math.min(1, dt * 1.1);
-    if (b.x - 50 > W) Object.assign(b, newBalloon(-50));
+    b.fire += ((on ? 1 : 0) - b.fire) * Math.min(1, dt * 2.2);       // 火苗缓缓升起 / 收回
+    b.lift += ((on ? -9 : 0) - b.lift) * Math.min(1, dt * 0.9);
+    b.vis = b.dying ? Math.max(0, b.vis - dt * 0.5) : Math.min(1, b.vis + dt * 0.5);
+    { const pu = cursorPush(b.x, b.y0 + b.lift, 170, 70), rate = pu && pu[2] > 0.02 ? 1.6 * Math.max(0.6, P.curAmt || 1) : 0.3;       // 光标掠过时气球被缓缓推开，再飘回
+      b.ox = (b.ox || 0) + ((pu ? pu[0] : 0) - (b.ox || 0)) * Math.min(1, dt * rate); b.oy = (b.oy || 0) + ((pu ? pu[1] * 0.5 : 0) - (b.oy || 0)) * Math.min(1, dt * rate); }
+    if (b.x - 110 > W) { const k = b.dying; Object.assign(b, newBalloon(-120)); b.dying = k; }   // 完全飘出画面外才从另一侧重来（气球半宽约 70px）
   }
+  for (let i = balloons.length - 1; i >= 0; i--) if (balloons[i].dying && balloons[i].vis <= 0) balloons.splice(i, 1);
 }
 const balBuf = new Float32Array(24), bal2Buf = new Float32Array(24);
 
@@ -1425,10 +1470,14 @@ function stepSky(dt, t) {
     shoot.x = rnd(W * 0.2, W * 0.9); shoot.y = rnd(SAFE.t + 10, H * 0.35);
   }
 }
+let nextT30 = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  if (paused) { lastT = 0; return; }
-  if (P.cap30 && now - lastT < 31) return;
+  if (paused) { lastT = 0; nextT30 = 0; return; }
+  if (P.cap30) {                                    // 30fps 稳定节拍：固定 33.3ms 网格，4ms 提前量，不随 rAF 抖动
+    if (nextT30 && now + 4 < nextT30) return;
+    nextT30 = nextT30 && now - nextT30 < 60 ? nextT30 + 1000 / 30 : now + 1000 / 30;
+  }
   const dt = lastT ? Math.min((now - lastT) / 1000, 0.1) : 0.03;
   if (lastT) fpsEMA = fpsEMA ? fpsEMA * 0.9 + (1 / dt) * 0.1 : 1 / dt;
   lastT = now;
@@ -1476,7 +1525,7 @@ function draw(now) {
     if (U.uBal) {
       const t = (now - T0) / 1000; balBuf.fill(0); bal2Buf.fill(0);
       balloons.map(b => ({ b, y: b.y0 + b.lift + 5 * Math.sin(t * 0.4 + b.ph) + 2.2 * Math.sin(t * 0.93 + b.ph * 2) })).sort((p, q) => p.b.sz - q.b.sz).slice(0, 6)
-        .forEach((o, i) => { balBuf.set([o.b.x, o.y, o.b.sz, o.b.c], i * 4); bal2Buf[i * 4] = o.b.fire; });
+        .forEach((o, i) => { balBuf.set([o.b.x + (o.b.ox || 0), o.y + (o.b.oy || 0), o.b.sz, o.b.c], i * 4); bal2Buf[i * 4] = o.b.fire; bal2Buf[i * 4 + 1] = o.b.vis * o.b.vis * (3 - 2 * o.b.vis); });
       gl.uniform4fv(U.uBal, balBuf); gl.uniform4fv(U.uBal2, bal2Buf); gl.uniform1i(U.uBalN, Math.min(6, balloons.length));
       gl.uniform4fv(U.uBird, birdBuf); gl.uniform4fv(U.uBox, boxBuf);
       gl.uniform4f(U.uGl, toy.x, toy.y, toy.ang, toy.size); gl.uniform1f(U.uGlK, toy.kind);
@@ -1615,6 +1664,7 @@ window.__dbg = {
 };
 resize();
 buildNoiseTex();
+if (!WALL) addEventListener('mousemove', e => cursorIn(e.clientX, e.clientY));
 if (WALL || PREVIEW) startHostedMode();
 else { applyLayout('mine'); syncPanel(); }
 requestAnimationFrame(frame);
@@ -1630,9 +1680,10 @@ function applySettings(v) {
   if (typeof v.seed === 'number' && v.seed !== seed) reseed(v.seed);   // 设置窗口的"刷新"：换一张（桌面和预览用同一个种子）
   let field = false, adaptiveChanged = false;
   for (const k in v) {
-    if ((!SLIDERS.some(s => s.key === k) && !DISPLAY_KEYS.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
+    if (k === 'widgetLand') { if (typeof v[k] === 'number' && v[k] >= 0 && v[k] <= 2 && v[k] !== P[k]) { P[k] = v[k]; field = true; } continue; }
+    if ((!SLIDERS.some(s => s.key === k) && !DISPLAY_KEYS.includes(k) && !CURSOR_KEYS.includes(k)) || typeof v[k] !== typeof P[k] || P[k] === v[k]) continue;
     // 开关只收 0 / 1；夜晚 0 关 / 1 开 / 2 自动；萤火虫是 0~1 的比例
-    if (k === 'night' ? ![0, 1, 2].includes(v[k]) : k === 'fireflies' ? !(v[k] >= 0 && v[k] <= 1) : DISPLAY_KEYS.includes(k) && v[k] !== 0 && v[k] !== 1) continue;
+    if (k === 'night' ? ![0, 1, 2].includes(v[k]) : k === 'fireflies' ? !(v[k] >= 0 && v[k] <= 1) : k === 'curAmt' ? !(v[k] >= 0.2 && v[k] <= 2) : (DISPLAY_KEYS.includes(k) || CURSOR_KEYS.includes(k)) && v[k] !== 0 && v[k] !== 1) continue;
     P[k] = v[k];
     if (k === 'adaptive') adaptiveChanged = true;
     if (k === 'sigma') field = true;
@@ -1677,6 +1728,7 @@ function startHostedMode() {
       if (paused && frameN === firstIconsFrame) settlePaused();
       return;
     }
+    if (m.t === 'cursor') { const kk = window.devicePixelRatio || 1; if (Number.isFinite(m.x) && Number.isFinite(m.y)) cursorIn(m.x / kk, m.y / kk); return; }
     if (m.t === 'settings') { applySettings(m.v || {}); return; }
     if (m.t === 'reset') { applySettings(Object.assign({}, DEFAULTS, m.v || {})); return; }
     if (m.t !== 'icons') return;
