@@ -196,10 +196,9 @@ vec4 scene(vec2 p) {
   return vec4(col, 0.5 * lw + 0.5 * rk * lw);
 }
 
-// 夜里被搅动的发光浮游生物：贴着动物身体边缘一闪一闪
-vec3 bio(vec2 p, float dist) {
-  float sp = step(0.8, hash2(floor(p / 1.5) + floor(uTime * 5.0)));
-  return vec3(0.15, 0.75, 1.0) * ss(8.0, 0.8, dist) * (0.3 + 0.7 * sp) * 0.45 * uNight;
+// 夜里的动物：身体提亮一些，再沿着轮廓内侧加一圈稳定、柔和的月光（不闪、不出轮廓），在暗水里也看得清
+vec3 moonlit(vec3 c, float d) {
+  return c * (1.0 + 0.9 * uNight) + vec3(0.42, 0.62, 0.68) * ss(-3.2, -0.4, d) * uNight;
 }
 vec3 tintW(vec3 fc, vec3 col, float depthK) { return mix(fc, col, 0.14 + 0.3 * (1.0 - depthK)); }
 
@@ -262,11 +261,14 @@ float sharkD(vec2 q, float k, out float tip) {
   return d;
 }
 
+float gCre = 0.0;                                           // 这里有没有动物：水面的闪点、浮游生物避开它们，身体才看得清
+void near(float d, float vis) { gCre = max(gCre, ss(7.0, 2.0, d) * vis); }
+
 vec3 creature(vec2 p, vec3 col, vec4 ob, float s, float k) {
   float type = floor(ob.w), vis = fract(ob.w) / 0.99;
   vis = vis * vis * (3.0 - 2.0 * vis);                      // 淡入淡出缓动
-  if (type > 3.5) return col;
   vec2 d0 = p - ob.xy;
+  if (type > 3.5) { near(length(d0) - 14.0, vis * uNight); return col; }
   float depthK = 1.0 - ss(30.0, SHALLOW, s);                 // 水越浅，影子越清楚
   if (type < 0.5) {
     if (dot(d0, d0) > 1000.0) return col;
@@ -281,7 +283,8 @@ vec3 creature(vec2 p, vec3 col, vec4 ob, float s, float k) {
     fc += vec3(0.25) * ss(0.4, 0.9, sin(q.x * 0.5 + uTime * 2.0 + k)) * (1.0 - bk) * 0.5;
     fc = mix(fc, vr < 0.75 ? vec3(0.95, 0.85, 0.35) : vec3(0.85, 0.40, 0.25), ss(-8.5, -11.0, q.x) * 0.65);
     fc = mix(fc, vec3(0.04, 0.08, 0.10), ss(1.1, 0.4, length(vec2(q.x - 4.6, abs(q.y) - 1.5))));   // 眼睛
-    return mix(col, tintW(fc, col, depthK), ss(0.6, -0.6, d) * vis * 0.95);
+    near(d, vis);
+    return mix(col, moonlit(tintW(fc, col, depthK), d), ss(0.6, -0.6, d) * vis * 0.95);
   }
   if (type < 1.5) {
     if (dot(d0, d0) > 4900.0) return col;
@@ -297,7 +300,8 @@ vec3 creature(vec2 p, vec3 col, vec4 ob, float s, float k) {
     float dot1 = step(0.5, hash2(gq + 9.0 + k)) * ss(1.3, 0.6, length(q - gc)) * ss(-3.0, -6.0, d) * ss(-14.0, -2.0, q.x);
     rc = mix(rc, vec3(0.86, 0.92, 0.88), dot1 * 0.8);
     rc = mix(rc, vec3(0.04, 0.06, 0.09), ss(1.3, 0.5, length(vec2(q.x - 10.0, abs(q.y) - 4.2))));   // 眼睛
-    return mix(col, tintW(rc, col, depthK), ss(0.6, -0.6, d) * vis * 0.94) + bio(p, d * 1.2) * vis * step(-0.5, d);
+    near(d, vis);
+    return mix(col, moonlit(tintW(rc, col, depthK), d), ss(0.6, -0.6, d) * vis * 0.94);
   }
   if (type < 2.5) {
     if (dot(d0, d0) > 3600.0) return col;
@@ -318,7 +322,8 @@ vec3 creature(vec2 p, vec3 col, vec4 ob, float s, float k) {
     shc = mix(shc, vec3(0.62, 0.55, 0.30), ss(-1.5, 0.0, sl) * 0.6);
     vec3 tc = mix(skin, shc, ss(0.7, -0.7, sl));
     tc = mix(tc, vec3(0.03, 0.05, 0.05), ss(1.0, 0.4, length(vec2(q.x - 16.5, abs(q.y) - 1.9))));  // 眼睛
-    return mix(col, tintW(tc, col, depthK), ss(0.6, -0.6, d) * vis * 0.95) + bio(p, d * 1.2) * vis * step(-0.5, d);
+    near(d, vis);
+    return mix(col, moonlit(tintW(tc, col, depthK), d), ss(0.6, -0.6, d) * vis * 0.95);
   }
   if (dot(d0, d0) > 4400.0) return col;
   vec2 q = rot(d0, -ob.z) / 1.25;
@@ -330,7 +335,8 @@ vec3 creature(vec2 p, vec3 col, vec4 ob, float s, float k) {
   vec3 sc = mix(vec3(0.36, 0.40, 0.41), vec3(0.58, 0.63, 0.62), ss(-3.0, 0.0, d) * 0.6);
   sc = mix(sc, vec3(0.06, 0.07, 0.08), tp1);
   sc = mix(sc, vec3(0.02, 0.03, 0.04), ss(1.0, 0.4, length(vec2(q.x - 17.0, abs(q.y) - 2.3))));
-  return mix(col, tintW(sc, col, depthK2), ss(0.6, -0.6, d) * vis * 0.96) + bio(p, d * 1.2) * vis * step(-0.5, d);
+  near(d, vis);
+  return mix(col, moonlit(tintW(sc, col, depthK2), d), ss(0.6, -0.6, d) * vis * 0.96);
 }
 // 夜里发光的：水母（月亮水母）、小乌贼；叠加在月光调色之后
 vec3 glowie(vec2 p, vec3 col, vec4 ob, float k) {
@@ -350,7 +356,6 @@ vec3 glowie(vec2 p, vec3 col, vec4 ob, float k) {
     float arms = ss(1.3, 0.2, capT(q, vec2(-2.0, 0.0), vec2(-15.0, sin(uTime * 1.2 + k) * 3.0), 1.4, 0.3)) * 0.4;
     vec3 g = vec3(0.22, 0.60, 1.0) * (body + rim + arms) + vec3(0.78, 0.45, 0.95) * gon * 0.55;
     g += vec3(0.1, 0.3, 0.6) * ss(32.0, 0.0, r) * 0.1;
-    g += vec3(0.1, 0.7, 1.0) * step(0.82, hash2(floor(p / 1.5) + floor(uTime * 5.0 + k))) * ss(26.0, 2.0, r) * 0.5;
     return col + g * vis * (0.4 + 0.6 * uNight);
   }
   vec2 q = rot(d0, -ob.z) / 1.1;
@@ -358,10 +363,9 @@ vec3 glowie(vec2 p, vec3 col, vec4 ob, float k) {
   d = min(d, capT(vec2(q.x, abs(q.y)), vec2(-8.0, 1.2), vec2(-4.0, 4.2), 1.3, 0.4));
   d = min(d, capT(q, vec2(3.0, 0.0), vec2(9.0, sin(uTime * 3.0 + k) * 0.5), 1.8, 0.6));
   float tn = ss(0.5, 0.1, min(segD(q, vec2(4.0, 0.8), vec2(14.0, 1.6 + sin(uTime * 2.0 + k))), segD(q, vec2(4.0, -0.8), vec2(14.0, -1.6 - sin(uTime * 2.0 + k)))));
-  float chroma = 0.6 + 0.4 * hash2(floor(q * 1.5) + floor(uTime * 3.0 + k));
-  vec3 g = vec3(1.0, 0.62, 0.78) * ss(0.6, -0.6, d) * chroma * 0.38 + vec3(0.6, 0.85, 1.0) * tn * 0.22;
+  float chroma = 0.85 + 0.15 * sin(uTime * 1.4 + k + q.x * 0.5);          // 体色缓缓流动，不逐点闪烁
+  vec3 g = vec3(1.0, 0.62, 0.78) * ss(0.6, -0.6, d) * chroma * 0.5 + vec3(0.6, 0.85, 1.0) * tn * 0.22;
   g += vec3(0.15, 0.55, 1.0) * ss(9.0, 0.8, max(d, 0.0)) * 0.12;
-  g += vec3(0.1, 0.7, 1.0) * step(0.82, hash2(floor(p / 1.5) + floor(uTime * 5.0 + k))) * ss(22.0, 2.0, max(d, 0.0)) * 0.5;
   return col + g * vis * (0.35 + 0.65 * uNight);
 }
 
@@ -490,7 +494,7 @@ vec3 liveCore(vec2 p, vec4 b) {
     float gh = hash2(gc);
     float facet = ss(0.45, 0.68, N(p + vec2(t * 5.0, t * 2.0), 70.0).r);
     float gl = step(0.92, gh) * pow(max(0.0, sin(t * (1.5 + gh * 3.0) + gh * 60.0)), 6.0) * ss(0.28, 0.04, length(gv)) * facet;
-    col += vec3(1.0, 0.97, 0.88) * 0.7 * gl * ss(8.0, 40.0, s) * (1.0 - uNight);
+    col += vec3(1.0, 0.97, 0.88) * 0.7 * gl * (1.0 - gCre) * ss(8.0, 40.0, s) * (1.0 - uNight);
   }
   float pal = ss(0.42, 0.36, b.r) * ss(0.05, 0.12, b.g - b.r) * (1.0 - water);
   col = mix(col, nightGrade(col, water, pal, s), uNight);
@@ -501,15 +505,16 @@ vec3 liveCore(vec2 p, vec4 b) {
     float along = dot(u, mdir), across = dot(u, vec2(-mdir.y, mdir.x));
     float wdt = 40.0 + along * 0.12;
     float path = exp(-(across * across) / (wdt * wdt)) * ss(0.0, 200.0, along) * (0.55 + 0.45 * ss(0.3, 0.7, N(p + 13.0, 500.0).g));
-    vec2 gc2 = floor(p / 6.0), gv2 = fract(p / 6.0) - 0.5;
+    vec2 gp2 = rot(p, 0.6) / 8.0, gc2 = floor(gp2);                             // 格子转一个角度、点在格子里随机错开，不排成横竖的行列
+    vec2 gv2 = (fract(gp2) - 0.5 - (vec2(hash2(gc2 + 1.3), hash2(gc2 + 7.9)) - 0.5) * 0.62) * 1.33;
     float h2 = hash2(gc2 + 5.0);
     float tw = pow(max(0.0, sin(t * (1.0 + h2 * 2.5) + h2 * 50.0)), 5.0);
     float sparkle = step(1.0 - 0.35 * path, h2) * tw * ss(0.34, 0.06, length(gv2));
-    col += vec3(0.70, 0.88, 1.0) * (sparkle * 0.9 + path * 0.07) * water * ss(6.0, 40.0, s) * uNight;
+    col += vec3(0.70, 0.88, 1.0) * (sparkle * 0.9 * (1.0 - gCre) + path * 0.07) * water * ss(6.0, 40.0, s) * uNight;
     // 浅水里几团发光浮游生物，慢慢明灭
     float bloom = ss(0.62, 0.76, N(p + 55.0, 500.0).b) * ss(14.0, 40.0, s) * ss(SHALLOW * 1.6, SHALLOW * 0.3, s);
     float tw2 = step(0.9, hash2(floor(p / 2.0) + floor(t * 3.0 + hash2(floor(p / 2.0)) * 5.0)));
-    col += vec3(0.05, 0.55, 0.90) * bloom * (0.10 + 0.5 * tw2) * (0.6 + 0.4 * sin(t * 0.6 + N(p, 300.0).r * 6.0)) * water * uNight;
+    col += vec3(0.05, 0.55, 0.90) * bloom * (1.0 - gCre) * (0.10 + 0.5 * tw2) * (0.6 + 0.4 * sin(t * 0.6 + N(p, 300.0).r * 6.0)) * water * uNight;
   }
   // 夜里：浪花发蓝光（浮游生物被浪搅动）、珊瑚微微荧光
   float spk = step(0.93, hash2(floor(p / 1.5) + floor(t * 6.0)));
