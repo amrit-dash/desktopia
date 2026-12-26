@@ -2,6 +2,10 @@
   <img src="docs/images/desktopia-hero.svg" alt="Desktopia: desktop icons stay put while clouds billow and drift around them, fading from day to night with fireflies" width="100%">
 </p>
 
+<p align="center">
+  <img src="docs/images/desktopia-icon.png" alt="Desktopia app icon: a white cloud over green hills" width="128" height="128">
+</p>
+
 <h1 align="center">Desktopia</h1>
 
 <p align="center"><b>A living landscape that grows around your Mac's desktop icons.</b><br>
@@ -209,23 +213,19 @@ Pages read `?safe=top,right,bottom,left` (CSS px) for the menu bar and Dock. Wit
 
 ## 📦 Install
 
-### From a DMG (easiest)
-
-1. Open `Desktopia-<version>.dmg` and drag **Desktopia** onto **Applications**.
-2. The first time, **right-click Desktopia → Open → Open**. It isn't signed with an Apple Developer ID yet, so macOS asks once.
-3. When asked, allow **Accessibility** (System Settings → Privacy & Security → Accessibility → Desktopia) so the scene can follow your icons.
-
 ### From source
 
 You only need the Xcode command line tools (`xcode-select --install`).
 
 ```bash
-git clone https://github.com/testinguseramrit/desktopia.git
+git clone https://github.com/amrit-dash/desktopia.git
 cd desktopia
 host-mac/build.sh                      # → host-mac/build/Desktopia.app
 ditto host-mac/build/Desktopia.app /Applications/Desktopia.app
 open /Applications/Desktopia.app
 ```
+
+When asked, allow **Accessibility** so the scene can follow your icons.
 
 | Build option | What it does |
 | --- | --- |
@@ -235,6 +235,14 @@ open /Applications/Desktopia.app
 | `DESKLAND_SIGN_IDENTITY=…` `DESKLAND_NOTARY_PROFILE=…` | Developer ID signing and Apple notarisation for public distribution |
 
 Builds made from a clone remember where they came from, which is what lets **Check for Updates…** work. DMG builds don't contain any local path.
+
+### From a DMG
+
+There's no ready-made download yet. Build a DMG yourself with `host-mac/build.sh --universal --dmg`, or use one someone has shared with you:
+
+1. Open `Desktopia-<version>.dmg` and drag **Desktopia** onto **Applications**.
+2. Open Desktopia. It isn't signed with an Apple Developer ID yet, so macOS blocks it the first time. Go to **System Settings → Privacy & Security** and click **Open Anyway** (on macOS 14 and earlier, you can also right-click the app and choose **Open**).
+3. When asked, allow **Accessibility** (System Settings → Privacy & Security → Accessibility → Desktopia) so the scene can follow your icons.
 
 ---
 
@@ -306,9 +314,9 @@ Turn Desktopia off and on in Accessibility, or run `tccutil reset Accessibility 
 
 | Path | What's inside |
 | --- | --- |
-| `host-mac/` | The macOS app (Swift/AppKit), build script, icon. See [host-mac/README.md](host-mac/README.md) for the technical guide |
+| `host-mac/` | The macOS app (Swift/AppKit), build script and app icon ([AppIcon.png](host-mac/AppIcon.png)). See [host-mac/README.md](host-mac/README.md) for the technical guide |
 | `prototype/` | Every theme page, the Settings page (`settings.html`), shared engine (`scape-*.js`), `themes.json`, translations (`i18n/`) and thumbnails |
-| `docs/images/` | Artwork for this README |
+| `docs/images/` | Artwork for this README, including a small copy of the app icon |
 | `host/`, `tools/` | Deskland's original Windows host and installer tooling, kept from upstream (not renamed or maintained here) |
 
 **Browser preview** of any theme, with no app needed: `node prototype/serve.mjs`, then open `http://localhost:5178/settings.html`.

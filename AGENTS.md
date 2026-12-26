@@ -1,6 +1,6 @@
 # Desktopia: notes for coding agents
 
-Desktopia is a private, macOS-first fork of Deskland (GPL-3.0). It's a live wallpaper whose scenery forms around desktop icons and widgets.
+Desktopia is a public, macOS-first fork of Deskland (GPL-3.0). It's a live wallpaper whose scenery forms around desktop icons and widgets.
 
 ## Layout
 
@@ -9,7 +9,7 @@ Desktopia is a private, macOS-first fork of Deskland (GPL-3.0). It's a live wall
 | `host-mac/` | The macOS app (Swift/AppKit). See `host-mac/README.md` for internals. Build with `host-mac/build.sh` (`--dev` links pages to `prototype/`, `--universal --dmg` for sharing). |
 | `prototype/` | Theme pages (WebGL), `settings.html`, shared engine `scape-*.js`, `themes.json`, `i18n/en.json` + `i18n/zh-CN.json`, thumbnails in `thumbs/` |
 | `host/`, `tools/` | Deskland's original Windows host and installer, kept from upstream. Not renamed or maintained here. |
-| `docs/images/` | README artwork, including the animated `desktopia-hero.svg` |
+| `docs/images/` | README artwork, including the animated `desktopia-hero.svg` and `desktopia-icon.png` (a 256 px copy of `host-mac/AppIcon.png`) |
 
 ## Rules
 
@@ -33,5 +33,5 @@ Desktopia is a private, macOS-first fork of Deskland (GPL-3.0). It's a live wall
 
 - **Browser preview:** `node prototype/serve.mjs`, then open `http://localhost:5178/<page>.html?preview=1&safe=33,0,0,79` and post `icons`/`settings` messages.
 - **Mac app:** `host-mac/build.sh`, then `ditto host-mac/build/Desktopia.app /Applications/Desktopia.app`. Logs (page errors and frame stalls longer than 150 ms) go to `~/Library/Application Support/Desktopia/host.log`.
-- **Repository:** the private remote is `desktopia` (`testinguseramrit/desktopia`, branch `main`), and the local branch `macos-host` tracks it. `origin` is the upstream Deskland repository: never push there.
+- **Repository:** the public remote is `desktopia` (`amrit-dash/desktopia`, branch `main`), and the local branch `macos-host` tracks it. `origin` is the upstream Deskland repository: never push there.
 - **Updates:** the installed app updates itself from the tracked branch. It refuses to pull while the working tree has uncommitted changes.
