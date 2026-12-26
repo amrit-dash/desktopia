@@ -1,4 +1,4 @@
-// Adapted from Jeremy Day's Mac host for Desktopia (github.com/JeremyADay/Desktopia, branch macos-next),
+// Adapted from Jeremy Day's Mac host for Deskland (github.com/JeremyADay/Deskland, branch macos-next),
 // GPL-3.0-or-later, with thanks. Changes: integrated with this host's paths, logging and settings.
 // A three-way undo journal for the system wallpaper store. Never writes the system store.
 // Part of the Mac host for Desktopia. GPL-3.0-or-later, see LICENSE.
