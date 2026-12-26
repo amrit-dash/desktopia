@@ -213,6 +213,14 @@ Pages read `?safe=top,right,bottom,left` (CSS px) for the menu bar and Dock. Wit
 
 ## 📦 Install
 
+### Download (easiest)
+
+1. Get the **.dmg** from the [latest release](https://github.com/amrit-dash/desktopia/releases/latest), open it and drag **Desktopia** onto **Applications**.
+2. Open Desktopia. It isn't signed with an Apple Developer ID yet, so macOS blocks it the first time. Go to **System Settings → Privacy & Security** and click **Open Anyway** (on macOS 14 and earlier, you can also right-click the app and choose **Open**).
+3. When asked, allow **Accessibility** (System Settings → Privacy & Security → Accessibility → Desktopia) so the scene can follow your icons.
+
+The downloaded app doesn't update itself. Get new versions from the releases page, or build from source to have updates built in.
+
 ### From source
 
 You only need the Xcode command line tools (`xcode-select --install`).
@@ -235,14 +243,6 @@ When asked, allow **Accessibility** so the scene can follow your icons.
 | `DESKLAND_SIGN_IDENTITY=…` `DESKLAND_NOTARY_PROFILE=…` | Developer ID signing and Apple notarisation for public distribution |
 
 Builds made from a clone remember where they came from, which is what lets **Check for Updates…** work. DMG builds don't contain any local path.
-
-### From a DMG
-
-There's no ready-made download yet. Build a DMG yourself with `host-mac/build.sh --universal --dmg`, or use one someone has shared with you:
-
-1. Open `Desktopia-<version>.dmg` and drag **Desktopia** onto **Applications**.
-2. Open Desktopia. It isn't signed with an Apple Developer ID yet, so macOS blocks it the first time. Go to **System Settings → Privacy & Security** and click **Open Anyway** (on macOS 14 and earlier, you can also right-click the app and choose **Open**).
-3. When asked, allow **Accessibility** (System Settings → Privacy & Security → Accessibility → Desktopia) so the scene can follow your icons.
 
 ---
 
